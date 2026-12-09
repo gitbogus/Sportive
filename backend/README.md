@@ -47,6 +47,10 @@ psql -U postgres -c "DROP DATABASE sportive;" -c "CREATE DATABASE sportive ENCOD
 ```
 다시 실행하면 스키마와 시드 데이터가 새로 만들어진다.
 
+## API 명세
+
+엔드포인트·요청·응답·오류 코드: [`../docs/API.md`](../docs/API.md)
+
 ## API 테스트 (Postman)
 
 [`../postman/Sportive.postman_collection.json`](../postman/Sportive.postman_collection.json) — 요청 65개, 검사 156개.
