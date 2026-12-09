@@ -1,0 +1,4 @@
+# application-local.yml 로 복사한 뒤 로컬 PostgreSQL 비밀번호를 넣는다
+spring:
+  datasource:
+    password: <postgres 비밀번호>
