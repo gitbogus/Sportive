@@ -1,4 +1,6 @@
-# SPORTIVE Backend
+# SPORTIVE 쇼핑몰 Spring Boot 백엔드
+
+SPORTIVE 가상 스포츠 쇼핑몰의 REST API 서버 (`/api/v1`).
 
 Spring Boot 4.2 · Java 21 · Spring Data JPA · Spring Security(JWT) · Flyway · PostgreSQL
 
