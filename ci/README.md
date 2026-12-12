@@ -1,23 +1,24 @@
 # SPORTIVE CI (Jenkins)
 
-`main` 에 변경이 올라오면 Jenkins 가 소스를 받아 **빌드 → 배포 → API 회귀 테스트 → UI(E2E) 테스트**를 차례로 실행한다.
-파이프라인 정의는 저장소 루트의 [`Jenkinsfile`](../Jenkinsfile).
+`main` 에 변경이 올라오면 Jenkins 가 **웹사이트 배포 → API 테스트 → UI 테스트** 파이프라인을 차례로 실행한다.
+Jenkins 의 `Sportive` 폴더에 파이프라인 3개가 있고, 앞 파이프라인이 끝나면 다음 파이프라인을 같은 커밋으로 실행한다.
 
-## 파이프라인
+```
+1-Deploy ──성공──▶ 2-API-Test ──성공·UNSTABLE──▶ 3-UI-Test
+```
 
-| 단계 | 내용 | 실패 시 |
-|---|---|---|
-| Checkout | GitHub `main` 받기, 이전 테스트 결과 삭제 | 빌드 실패 |
-| Build (병렬) | 백엔드 `gradlew bootJar` / 프론트엔드 `npm ci` + `npm run build` | 빌드 실패 |
-| Deploy | 이전 배포 중지 → CI DB 초기화 → jar·dist 를 `C:\Sportive-deploy` 에 복사 → 실행 → 상태 확인 | 빌드 실패 |
-| API Test | Postman 컬렉션을 Newman 으로 실행 (요청 65개) | UNSTABLE (다음 단계는 계속) |
-| UI Test | Playwright E2E TC-001~010 을 배포된 화면에 실행 | UNSTABLE |
-| post | JUnit 결과 집계, 리포트·실패 스크린샷·서버 로그 보관 | - |
+| 파이프라인 | 정의 파일 | 단계 | 다음으로 넘어가는 조건 |
+|---|---|---|---|
+| **1-Deploy** 웹사이트 배포 | [`jenkins/1-deploy.Jenkinsfile`](jenkins/1-deploy.Jenkinsfile) | Checkout → Build(백엔드 `bootJar` / 프론트엔드 `npm run build` 병렬) → Reset DB → Deploy(복사·실행·상태 확인) | 성공하면 2-API-Test 실행. 실패하면 테스트하지 않음 |
+| **2-API-Test** API 회귀 테스트 | [`jenkins/2-api-test.Jenkinsfile`](jenkins/2-api-test.Jenkinsfile) | Checkout(배포한 커밋) → 배포 확인 → Newman(요청 65개) | 성공 또는 실패한 테스트가 있어도(UNSTABLE) 3-UI-Test 실행 |
+| **3-UI-Test** UI E2E 테스트 | [`jenkins/3-ui-test.Jenkinsfile`](jenkins/3-ui-test.Jenkinsfile) | Checkout(배포한 커밋) → 배포 확인 → Playwright TC-001~010 | - |
 
-- **회귀 테스트**: 매 빌드 CI 전용 DB(`sportive_ci`)를 지우고 시드 데이터로 다시 시작하므로, 이전 빌드나 개발 DB 상태에 영향을 받지 않는다.
+- **회귀 테스트**: 1-Deploy 가 매번 CI 전용 DB(`sportive_ci`)를 지우고 시드 데이터로 다시 시작하므로, 이전 빌드나 개발 DB 상태에 영향을 받지 않는다.
 - **E2E 테스트**: 실제 배포된 화면(4173)과 API(8090)에 대해 화면 → API → DB 까지 확인한다.
-- **트리거**: 5분마다 `main` 변경 확인(`pollSCM`). localhost Jenkins 는 GitHub 웹훅을 받을 수 없어서다. 수동 실행은 `Build with Parameters`.
-- **동시 실행 금지**: 배포 포트와 CI DB 를 같이 쓰므로 빌드는 한 번에 하나씩 돈다.
+- **같은 커밋 보장**: 1-Deploy 가 배포한 커밋을 `SOURCE_COMMIT` 파라미터로 넘겨, 테스트 코드도 그 커밋 기준으로 실행한다.
+- **트리거**: 1-Deploy 가 5분마다 `main` 변경 확인(`pollSCM`). localhost Jenkins 는 GitHub 웹훅을 받을 수 없어서다.
+- **따로 실행**: 테스트 파이프라인만 다시 돌릴 수 있다 (`SOURCE_COMMIT` 을 비우면 `main` 최신 테스트 코드). 배포가 안 되어 있으면 "배포 확인" 단계에서 멈춘다.
+- **결과 표시**: 실패한 테스트가 있으면 UNSTABLE(노란색), 빌드·배포·환경 오류는 FAILURE(빨간색).
 
 ## 포트
 
@@ -34,12 +35,19 @@
 
 1. **PostgreSQL 비밀번호 등록**: Jenkins 관리 → Credentials → System → Global → Add Credentials
    - Kind: `Secret text`, ID: `sportive-db-password`, Secret: postgres 비밀번호
-2. **작업 만들기**: 새로운 Item → 이름 `Sportive` → `Pipeline`
-   - Pipeline → Definition: `Pipeline script from SCM`, SCM: `Git`
-   - Repository URL: `https://github.com/gitbogus/Sportive.git`, Branch: `*/main`, Script Path: `Jenkinsfile`
-3. `지금 빌드` 를 한 번 실행한다. 첫 빌드에서 Jenkinsfile 의 파라미터와 5분 주기 트리거가 작업에 등록된다.
+2. **폴더 만들기**: 새로운 Item → 이름 `Sportive` → `Folder`
+3. **파이프라인 3개 만들기**: `Sportive` 폴더 안에서 새로운 Item → `Pipeline`, 각각 아래처럼 설정
+   - Definition: `Pipeline script from SCM`, SCM: `Git`, Repository URL: `https://github.com/gitbogus/Sportive.git`, Branch: `*/main`
 
-필요한 Jenkins 플러그인: Pipeline, Git, JUnit, Credentials Binding (기본 추천 플러그인에 포함).
+   | 이름 | Script Path |
+   |---|---|
+   | `1-Deploy` | `ci/jenkins/1-deploy.Jenkinsfile` |
+   | `2-API-Test` | `ci/jenkins/2-api-test.Jenkinsfile` |
+   | `3-UI-Test` | `ci/jenkins/3-ui-test.Jenkinsfile` |
+4. `1-Deploy` 를 한 번 실행한다. 첫 빌드에서 파라미터와 5분 주기 트리거가 등록되고, 끝나면 테스트 파이프라인이 이어서 돈다.
+5. **Git 경로**: Jenkins 서비스가 git 을 못 찾으면(`Cannot run program "git.exe"`) Jenkins 관리 → Tools → Git installations 의 Path 를 `C:\Program Files\Git\cmd\git.exe` 로 지정한다.
+
+필요한 Jenkins 플러그인: Pipeline, Git, JUnit, Credentials Binding, Folders (기본 추천 플러그인에 포함).
 
 ## 실행 환경 메모
 
@@ -53,13 +61,13 @@ Jenkins 는 Windows 서비스(LocalSystem 계정)로 돌기 때문에 사용자 
 
 ## 결과 보기
 
-빌드 화면에서:
+각 파이프라인의 빌드 화면에서:
 
 - **Test Result**: API·UI 테스트 케이스별 성공/실패 (JUnit)
 - **Build Artifacts**
-  - `reports/api/newman-report.html`: API 테스트 상세 리포트 (요청·응답·검증)
-  - `reports/ui/playwright-junit.xml`, `test/playwright/test-results/`: 실패한 UI 테스트의 스크린샷·영상·trace
-  - `reports/backend.log`, `reports/frontend.log`: 배포 서버 로그
+  - 1-Deploy: `reports/backend.log`, `reports/frontend.log` (배포 서버 로그)
+  - 2-API-Test: `reports/api/newman-report.html` (요청·응답·검증 상세 리포트)
+  - 3-UI-Test: `test/playwright/test-results/` (실패한 테스트의 스크린샷·영상·trace)
 
 ## 로컬에서 같은 과정 실행
 
@@ -80,7 +88,9 @@ cd frontend; npm ci; npm run build; cd ..
 
 | 파일 | 역할 |
 |---|---|
-| [`../Jenkinsfile`](../Jenkinsfile) | 파이프라인 정의 |
+| [`jenkins/1-deploy.Jenkinsfile`](jenkins/1-deploy.Jenkinsfile) | 1-Deploy 파이프라인 |
+| [`jenkins/2-api-test.Jenkinsfile`](jenkins/2-api-test.Jenkinsfile) | 2-API-Test 파이프라인 |
+| [`jenkins/3-ui-test.Jenkinsfile`](jenkins/3-ui-test.Jenkinsfile) | 3-UI-Test 파이프라인 |
 | [`deploy.ps1`](deploy.ps1) | 결과물 복사, 서버 실행, 상태 확인 |
 | [`stop.ps1`](stop.ps1) | 배포 서버 중지 (PID 파일, CI 포트) |
 | [`reset-db.ps1`](reset-db.ps1) | CI DB 초기화 (개발·성능 DB 는 지우지 못하게 막음) |
