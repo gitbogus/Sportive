@@ -3,6 +3,8 @@ package com.sportive.order;
 import com.sportive.cart.CartDtos.CartLine;
 import com.sportive.common.ApiException;
 import com.sportive.common.Rules;
+import com.sportive.coupon.CouponDtos.CouponOption;
+import com.sportive.coupon.CouponService;
 import com.sportive.inventory.StockService;
 import com.sportive.member.Member;
 import com.sportive.member.MemberRepository;
@@ -37,16 +39,18 @@ public class OrderService {
 	private final MemberRepository memberRepository;
 	private final StockService stockService;
 	private final OrderMapper mapper;
+	private final CouponService couponService;
 	private final EntityManager em;
 
 	public OrderService(OrderRepository orderRepository, PaymentRepository paymentRepository, ProductOptionRepository optionRepository,
-			MemberRepository memberRepository, StockService stockService, OrderMapper mapper, EntityManager em) {
+			MemberRepository memberRepository, StockService stockService, OrderMapper mapper, CouponService couponService, EntityManager em) {
 		this.orderRepository = orderRepository;
 		this.paymentRepository = paymentRepository;
 		this.optionRepository = optionRepository;
 		this.memberRepository = memberRepository;
 		this.stockService = stockService;
 		this.mapper = mapper;
+		this.couponService = couponService;
 		this.em = em;
 	}
 
@@ -73,9 +77,12 @@ public class OrderService {
 				.collect(Collectors.toMap(ProductOption::getId, Function.identity()));
 	}
 
-	/** 주문서 금액 미리보기 — 구매 가능한 품목만 금액에 포함한다 */
+	/**
+	 * 주문서 금액 미리보기 — 구매 가능한 품목만 금액에 포함한다.
+	 * memberCouponId 가 있으면 쓸 수 있을 때만 할인을 반영한다 (쓸 수 없으면 coupons[] 에 이유가 나온다).
+	 */
 	@Transactional(readOnly = true)
-	public PreviewResponse preview(List<LineRequest> lines) {
+	public PreviewResponse preview(Long memberId, List<LineRequest> lines, Long memberCouponId) {
 		validateLines(lines);
 		Map<Long, ProductOption> options = options(lines);
 		List<CartLine> items = new java.util.ArrayList<>();
@@ -87,13 +94,18 @@ public class OrderService {
 		}
 		int itemsAmount = items.stream().filter(CartLine::available).mapToInt(CartLine::lineAmount).sum();
 		int fee = Rules.shippingFee(itemsAmount);
-		return new PreviewResponse(items, itemsAmount, fee, itemsAmount + fee);
+		List<CouponOption> coupons = couponService.options(memberId, itemsAmount);
+		CouponOption applied = memberCouponId == null ? null
+				: coupons.stream().filter(c -> c.usable() && c.memberCouponId().equals(memberCouponId)).findFirst().orElse(null);
+		int discount = applied == null ? 0 : applied.discount();
+		return new PreviewResponse(items, itemsAmount, fee, discount, applied == null ? null : applied.memberCouponId(),
+				itemsAmount + fee - discount, coupons);
 	}
 
 	/** ORD-001: 주문 생성(ORDERED). 재고는 결제 시점에 차감한다 (BR-001). */
 	public OrderDto create(Long memberId, CreateOrderRequest req) {
 		Rules.errors()
-				.check("receiverName", Rules.name(req.receiverName()))
+				.check("receiverName", Rules.koreanName(req.receiverName()))
 				.check("receiverPhone", Rules.phone(req.receiverPhone()))
 				.check("zipcode", Rules.zipcode(req.zipcode()))
 				.check("address1", Rules.required("주소", req.address1()))
@@ -121,6 +133,10 @@ public class OrderService {
 			order.addItem(new OrderItem(o.getProduct().getId(), o.getId(), line.productName(), line.optionName(), line.unitPrice(), l.quantity()));
 		}
 		order.calculateAmounts();
+		if (req.memberCouponId() != null) {
+			var applied = couponService.validateForOrder(memberId, req.memberCouponId(), order.getItemsAmount());
+			order.applyCoupon(req.memberCouponId(), applied.memberCoupon().getCoupon().getName(), applied.discount());
+		}
 		em.persist(order);
 		return mapper.toDto(order);
 	}
@@ -174,9 +190,10 @@ public class OrderService {
 		return mapper.toDto(o);
 	}
 
-	/** 환불: 재고 복원 + 성공 결제를 취소 상태로 */
+	/** 환불: 재고 복원 + 쿠폰 복구(CPN-008) + 성공 결제를 취소 상태로 */
 	void refund(Order o, String by) {
 		stockService.restore(o, by);
+		couponService.restoreForRefund(o);
 		paymentRepository.findByOrderIdOrderByIdAsc(o.getId()).stream()
 				.filter(p -> p.getStatus() == Payment.Status.SUCCESS)
 				.forEach(p -> p.setStatus(Payment.Status.CANCELLED));

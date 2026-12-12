@@ -20,8 +20,11 @@ public class AuthService {
 	private final MemberRepository memberRepository;
 	private final PasswordEncoder passwordEncoder;
 	private final JwtProvider jwtProvider;
+	private final com.sportive.coupon.CouponService couponService;
 
-	public AuthService(MemberRepository memberRepository, PasswordEncoder passwordEncoder, JwtProvider jwtProvider) {
+	public AuthService(MemberRepository memberRepository, PasswordEncoder passwordEncoder, JwtProvider jwtProvider,
+			com.sportive.coupon.CouponService couponService) {
+		this.couponService = couponService;
 		this.memberRepository = memberRepository;
 		this.passwordEncoder = passwordEncoder;
 		this.jwtProvider = jwtProvider;
@@ -83,7 +86,9 @@ public class AuthService {
 			throw new ApiException(HttpStatus.CONFLICT, "DUPLICATE_EMAIL", "이미 가입된 이메일입니다.",
 					List.of(new ApiException.FieldError("email", "이미 가입된 이메일입니다.")));
 		}
-		Member m = new Member(req.loginId(), passwordEncoder.encode(req.password()), req.name().trim(), email, req.phone(), Member.Role.USER);
-		return MemberDto.from(memberRepository.save(m));
+		Member m = memberRepository.save(new Member(req.loginId(), passwordEncoder.encode(req.password()), req.name().trim(), email, req.phone(),
+				Member.Role.USER));
+		couponService.issueSignupCoupons(m); // CPN-004 가입 축하 쿠폰
+		return MemberDto.from(m);
 	}
 }

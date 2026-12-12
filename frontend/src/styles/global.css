@@ -1691,6 +1691,10 @@ h3 {
   font-weight: 900;
 }
 
+.summary__discount dd {
+  color: var(--error);
+}
+
 .summary__hint {
   font-size: 13px;
   background: #f4fbdc;
@@ -2790,4 +2794,108 @@ h3 {
   .option-row {
     grid-template-columns: 1fr 1fr 80px 40px;
   }
+}
+
+/* ── 쿠폰 ── */
+.coupon-claim {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 16px;
+  max-width: 480px;
+}
+
+.coupon-claim .input {
+  flex: 1;
+  text-transform: uppercase;
+}
+
+.coupon-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 12px;
+}
+
+.coupon-card {
+  position: relative;
+  border: 1px solid var(--gray-200);
+  border-left: 6px solid var(--lime);
+  border-radius: var(--radius);
+  padding: 16px 18px;
+  background: var(--white);
+}
+
+.coupon-card[data-status='USED'],
+.coupon-card[data-status='EXPIRED'] {
+  border-left-color: var(--gray-300);
+  color: var(--gray-500);
+}
+
+.coupon-card__benefit {
+  font-size: 20px;
+  font-weight: 900;
+  margin: 0 0 4px;
+}
+
+.coupon-card__name {
+  font-weight: 700;
+  margin: 0 0 8px;
+}
+
+.coupon-card__meta {
+  font-size: 13px;
+  color: var(--gray-600);
+  margin: 2px 0;
+}
+
+.coupon-card .badge {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+}
+
+/* 쿠폰 지급 — 회원 선택 */
+.member-pick__search {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.member-pick__search input {
+  flex: 1;
+}
+.member-pick__chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+.member-pick__list {
+  max-height: 320px;
+  overflow-y: auto;
+  border: 1px solid var(--gray-200);
+  border-radius: 8px;
+}
+.member-pick__list .table td,
+.member-pick__list .table th {
+  padding-top: 8px;
+  padding-bottom: 8px;
+}
+.member-pick__list tr.is-disabled td {
+  color: var(--gray-500);
+}
+.member-pick__empty {
+  padding: 24px;
+  text-align: center;
+}
+.issue-mode {
+  display: flex;
+  gap: 20px;
+  border: 0;
+  padding: 0;
+  margin: 0 0 14px;
+}
+.member-pick__search input {
+  height: 40px;
+  border: 1px solid var(--gray-300);
+  border-radius: var(--radius);
+  padding: 0 12px;
 }

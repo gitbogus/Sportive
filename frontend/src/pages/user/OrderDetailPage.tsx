@@ -174,6 +174,12 @@ export default function OrderDetailPage() {
               <dt>배송비</dt>
               <dd>{order.shippingFee ? won(order.shippingFee) : '무료'}</dd>
             </div>
+            {order.couponDiscount > 0 && (
+              <div className="summary__row summary__discount">
+                <dt>쿠폰 할인{order.couponName ? ` (${order.couponName})` : ''}</dt>
+                <dd data-testid="order-detail-coupon-discount">-{won(order.couponDiscount)}</dd>
+              </div>
+            )}
             <div className="summary__row summary__total">
               <dt>결제 금액</dt>
               <dd data-testid="order-detail-total">{won(order.totalAmount)}</dd>

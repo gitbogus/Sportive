@@ -1,21 +1,22 @@
-// U-006 마이페이지 — 주문 내역 · 리뷰 관리 · 회원정보
+// U-006 마이페이지 — 주문 내역 · 쿠폰함 · 리뷰 관리 · 회원정보
 import { type FormEvent, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { authApi, type MyReview, orderApi, reviewApi } from '../../api';
+import { authApi, couponApi, type MyReview, orderApi, reviewApi } from '../../api';
 import { qk } from '../../hooks/queries';
 import { useAuth } from '../../hooks/useAuth';
 import { useToast } from '../../hooks/useToast';
 import { EmptyState, ErrorState, Field, PageLoading, Stars, StatusBadge } from '../../components/ui';
 import { ReviewModal } from '../../components/ReviewModal';
 import { errorMessage, isApiError } from '../../api/client';
-import { formatDate, ORDER_STATUS_LABEL, won } from '../../utils/format';
+import { couponBenefit, couponCondition, formatDate, MEMBER_COUPON_STATUS_LABEL, ORDER_STATUS_LABEL, won } from '../../utils/format';
 import { validators } from '../../utils/rules';
-import type { OrderStatus } from '../../types';
+import type { MemberCouponStatus, OrderStatus } from '../../types';
 
-type Tab = 'orders' | 'reviews' | 'profile';
+type Tab = 'orders' | 'coupons' | 'reviews' | 'profile';
 const TABS: { key: Tab; label: string }[] = [
   { key: 'orders', label: '주문 내역' },
+  { key: 'coupons', label: '쿠폰함' },
   { key: 'reviews', label: '리뷰 관리' },
   { key: 'profile', label: '회원정보' },
 ];
@@ -86,6 +87,106 @@ function OrdersPanel() {
           </div>
         </article>
       ))}
+    </section>
+  );
+}
+
+// CPN-003 쿠폰 코드 등록 · CPN-005 내 쿠폰함
+function CouponsPanel() {
+  const qc = useQueryClient();
+  const toast = useToast();
+  const [status, setStatus] = useState<MemberCouponStatus>('AVAILABLE');
+  const [code, setCode] = useState('');
+  const [codeError, setCodeError] = useState('');
+  const { data, isLoading, isError, error, refetch } = useQuery({ queryKey: ['coupons', 'mine'], queryFn: () => couponApi.mine() });
+
+  const claim = useMutation({
+    mutationFn: () => couponApi.claim(code.trim()),
+    onSuccess: (c) => {
+      setCode('');
+      setCodeError('');
+      setStatus('AVAILABLE');
+      qc.invalidateQueries({ queryKey: ['coupons'] });
+      toast(`'${c.name}' 쿠폰이 등록되었습니다.`);
+    },
+    onError: (e) => setCodeError(errorMessage(e)),
+  });
+
+  const counts = { AVAILABLE: 0, USED: 0, EXPIRED: 0 } as Record<MemberCouponStatus, number>;
+  data?.forEach((c) => (counts[c.status] += 1));
+  const list = data?.filter((c) => c.status === status) ?? [];
+
+  return (
+    <section aria-labelledby="coupons-title">
+      <h2 id="coupons-title" className="panel-title">
+        쿠폰함
+      </h2>
+      <form
+        className="coupon-claim"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (!code.trim()) {
+            setCodeError('쿠폰 코드를 입력해 주세요.');
+            return;
+          }
+          claim.mutate();
+        }}
+        noValidate
+      >
+        <label className="sr-only" htmlFor="coupon-code">
+          쿠폰 코드
+        </label>
+        <input
+          id="coupon-code"
+          className="input"
+          placeholder="쿠폰 코드 입력"
+          value={code}
+          maxLength={20}
+          onChange={(e) => setCode(e.target.value)}
+          aria-invalid={!!codeError}
+          aria-describedby={codeError ? 'coupon-code-error' : undefined}
+          data-testid="mypage-coupon-code-input"
+        />
+        <button type="submit" className="btn btn--primary btn--sm" disabled={claim.isPending} data-testid="mypage-coupon-claim-btn">
+          등록
+        </button>
+      </form>
+      {codeError && (
+        <p id="coupon-code-error" className="field__error" role="alert" style={{ marginTop: -8, marginBottom: 16 }} data-testid="mypage-coupon-code-error">
+          {codeError}
+        </p>
+      )}
+      <div className="tabs" role="tablist" aria-label="쿠폰 상태" style={{ marginBottom: 16 }}>
+        {(Object.keys(MEMBER_COUPON_STATUS_LABEL) as MemberCouponStatus[]).map((k) => (
+          <button key={k} type="button" role="tab" aria-selected={status === k} onClick={() => setStatus(k)} data-testid={`mypage-coupon-filter-${k}`}>
+            {MEMBER_COUPON_STATUS_LABEL[k]} {counts[k]}
+          </button>
+        ))}
+      </div>
+      {isLoading && <PageLoading />}
+      {isError && <ErrorState message={errorMessage(error)} onRetry={() => refetch()} />}
+      {data && list.length === 0 && <EmptyState testId="mypage-coupons-empty" title={`${MEMBER_COUPON_STATUS_LABEL[status]} 쿠폰이 없습니다`} />}
+      <div className="coupon-list">
+        {list.map((c) => (
+          <article key={c.memberCouponId} className="coupon-card" data-status={c.status} data-testid="mypage-coupon-card" data-member-coupon-id={c.memberCouponId}>
+            {c.status === 'AVAILABLE' && c.expiringSoon && <span className="badge badge--error">곧 만료</span>}
+            {c.status !== 'AVAILABLE' && <span className="badge badge--gray">{MEMBER_COUPON_STATUS_LABEL[c.status]}</span>}
+            <p className="coupon-card__benefit" data-testid="mypage-coupon-benefit">
+              {couponBenefit(c)}
+            </p>
+            <p className="coupon-card__name" data-testid="mypage-coupon-name">
+              {c.name}
+            </p>
+            <p className="coupon-card__meta">{couponCondition(c.minOrderAmount)}</p>
+            <p className="coupon-card__meta">{formatDate(c.expiresAt)}까지</p>
+            {c.usedOrderNo && (
+              <p className="coupon-card__meta">
+                사용 주문 <Link to={`/mypage/orders/${c.usedOrderNo}`}>{c.usedOrderNo}</Link>
+              </p>
+            )}
+          </article>
+        ))}
+      </div>
     </section>
   );
 }
@@ -357,6 +458,7 @@ export default function MyPage() {
         </aside>
         <div>
           {tab === 'orders' && <OrdersPanel />}
+          {tab === 'coupons' && <CouponsPanel />}
           {tab === 'reviews' && <ReviewsPanel />}
           {tab === 'profile' && <ProfilePanel />}
         </div>

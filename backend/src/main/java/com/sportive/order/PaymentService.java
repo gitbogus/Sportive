@@ -2,6 +2,8 @@ package com.sportive.order;
 
 import com.sportive.cart.CartItemRepository;
 import com.sportive.common.ApiException;
+import com.sportive.coupon.CouponService;
+import com.sportive.coupon.MemberCoupon;
 import com.sportive.inventory.StockService;
 import com.sportive.order.OrderDtos.PaymentDto;
 import com.sportive.security.AuthMember;
@@ -18,6 +20,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  * 테스트 카드: 1111 성공 · 2222 승인 거절 · 3333 5초 지연 후 성공 · 그 외 INVALID_CARD
  * - PAY-006: 같은 Idempotency-Key 로 다시 요청하면 처음 결과를 그대로 돌려준다.
  * - BR-001: 결제 성공 처리와 재고 차감은 한 트랜잭션. 재고가 부족하면 결제 실패(OUT_OF_STOCK).
+ * - BR-017: 쿠폰은 결제 시점에 다시 검증하고(쓸 수 없으면 카드 승인 없이 COUPON_UNAVAILABLE), 성공 트랜잭션에서 사용 처리한다.
  * 실패도 기록으로 남겨야 하므로 트랜잭션은 커밋하고, 오류 응답은 트랜잭션 밖에서 던진다.
  */
 @Service
@@ -31,20 +34,24 @@ public class PaymentService {
 	private final CartItemRepository cartItemRepository;
 	private final StockService stockService;
 	private final OrderService orderService;
+	private final CouponService couponService;
 	private final TransactionTemplate tx;
 
 	public PaymentService(OrderRepository orderRepository, PaymentRepository paymentRepository, CartItemRepository cartItemRepository,
-			StockService stockService, OrderService orderService, PlatformTransactionManager txManager) {
+			StockService stockService, OrderService orderService, CouponService couponService, PlatformTransactionManager txManager) {
 		this.orderRepository = orderRepository;
 		this.paymentRepository = paymentRepository;
 		this.cartItemRepository = cartItemRepository;
 		this.stockService = stockService;
 		this.orderService = orderService;
+		this.couponService = couponService;
 		this.tx = new TransactionTemplate(txManager);
 	}
 
 	private record Outcome(PaymentDto payment, String failReason) {
 	}
+
+	private static final String COUPON_UNAVAILABLE = "COUPON_UNAVAILABLE";
 
 	public PaymentDto pay(AuthMember me, String orderNo, String cardNumber, String idempotencyKey) {
 		if (idempotencyKey == null || idempotencyKey.isBlank() || idempotencyKey.length() > 64) {
@@ -82,7 +89,10 @@ public class PaymentService {
 		}
 
 		String failReason = null;
-		if ("2222".equals(cardNumber)) {
+		MemberCoupon.Unusable couponProblem = couponService.checkForPayment(order);
+		if (couponProblem != null) {
+			failReason = COUPON_UNAVAILABLE; // 카드 승인 전에 막는다
+		} else if ("2222".equals(cardNumber)) {
 			failReason = "CARD_DECLINED";
 		} else if (!stockService.tryDeduct(order, me.loginId())) {
 			failReason = "OUT_OF_STOCK";
@@ -98,6 +108,7 @@ public class PaymentService {
 		}
 
 		Payment p = paymentRepository.save(new Payment(order, key, cardNumber, Payment.Status.SUCCESS, null, now));
+		couponService.useForPayment(order, now);
 		order.changeStatus(OrderStatus.PAID, "SYSTEM", now);
 		if (order.isFromCart()) {
 			cartItemRepository.deleteByOptionIds(order.getMember().getId(), order.getItems().stream().map(OrderItem::getOptionId).toList());
@@ -115,6 +126,9 @@ public class PaymentService {
 	private static PaymentDto unwrap(Outcome o) {
 		if (o.failReason() == null) {
 			return o.payment();
+		}
+		if (COUPON_UNAVAILABLE.equals(o.failReason())) {
+			throw ApiException.conflict(COUPON_UNAVAILABLE, "적용한 쿠폰을 더 이상 사용할 수 없어 결제가 실패했습니다. 쿠폰을 다시 선택해 주문해 주세요.");
 		}
 		if ("OUT_OF_STOCK".equals(o.failReason())) {
 			throw ApiException.conflict("OUT_OF_STOCK", "결제 시점에 재고가 부족하여 결제가 실패했습니다.");

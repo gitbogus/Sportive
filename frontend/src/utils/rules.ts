@@ -19,5 +19,18 @@ export const validators = {
   name: (v: string) => (v.trim().length >= 2 && v.trim().length <= 20 ? '' : '이름은 2~20자입니다.'),
   email: (v: string) => (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v) ? '' : '이메일 형식이 올바르지 않습니다.'),
   phone: (v: string) => (/^010-\d{4}-\d{4}$/.test(v) ? '' : '연락처는 010-0000-0000 형식입니다.'),
+  /** 받는 분: 완성된 한글 2~20자 (공백·영문·숫자·자음/모음만 있는 글자 불가) */
+  koreanName: (v: string) => (/^[가-힣]{2,20}$/.test(v) ? '' : '받는 분은 한글 2~20자로 입력해 주세요.'),
   required: (label: string) => (v: string) => (v.trim() ? '' : `${label}을(를) 입력해 주세요.`),
+};
+
+/** 입력 중 한글 이외 글자를 지운다. 입력기 조합 중인 자음·모음(ㄱ, ㅏ 등)은 남겨 둬야 한글 입력이 끊기지 않는다 */
+export const onlyHangul = (v: string) => v.replace(/[^ㄱ-ㅎㅏ-ㅣ가-힣\u1100-\u11FF]/g, '').slice(0, 20);
+
+/** 숫자만 남기고 000-0000-0000 형태로 하이픈을 넣는다 (최대 11자리) */
+export const formatPhone = (v: string) => {
+  const d = v.replace(/\D/g, '').slice(0, 11);
+  if (d.length <= 3) return d;
+  if (d.length <= 7) return `${d.slice(0, 3)}-${d.slice(3)}`;
+  return `${d.slice(0, 3)}-${d.slice(3, 7)}-${d.slice(7)}`;
 };

@@ -10,7 +10,7 @@ Jenkins 의 `Sportive` 폴더에 파이프라인 3개가 있고, 앞 파이프�
 | 파이프라인 | 정의 파일 | 단계 | 다음으로 넘어가는 조건 |
 |---|---|---|---|
 | **1-Deploy** 웹사이트 배포 | [`jenkins/1-deploy.Jenkinsfile`](jenkins/1-deploy.Jenkinsfile) | Checkout → Build(백엔드 `bootJar` / 프론트엔드 `npm run build` 병렬) → Reset DB → Deploy(복사·실행·상태 확인) | 성공하면 2-API-Test 실행. 실패하면 테스트하지 않음 |
-| **2-API-Test** API 회귀 테스트 | [`jenkins/2-api-test.Jenkinsfile`](jenkins/2-api-test.Jenkinsfile) | Checkout(배포한 커밋) → 배포 확인 → Newman(요청 65개) | 성공 또는 실패한 테스트가 있어도(UNSTABLE) 3-UI-Test 실행 |
+| **2-API-Test** API 회귀 테스트 | [`jenkins/2-api-test.Jenkinsfile`](jenkins/2-api-test.Jenkinsfile) | Checkout(배포한 커밋) → 배포 확인 → Newman(요청 107개) | 성공 또는 실패한 테스트가 있어도(UNSTABLE) 3-UI-Test 실행 |
 | **3-UI-Test** UI E2E 테스트 | [`jenkins/3-ui-test.Jenkinsfile`](jenkins/3-ui-test.Jenkinsfile) | Checkout(배포한 커밋) → 배포 확인 → Playwright TC-001~010 | - |
 
 - **회귀 테스트**: 1-Deploy 가 매번 CI 전용 DB(`sportive_ci`)를 지우고 시드 데이터로 다시 시작하므로, 이전 빌드나 개발 DB 상태에 영향을 받지 않는다.

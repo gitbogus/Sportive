@@ -44,6 +44,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  * 시드 계정은 모두 같은 테스트 비밀번호(sportive.seed.test-password)를 쓴다.
  */
 @Component
+@org.springframework.core.annotation.Order(1)
 public class DataSeeder implements ApplicationRunner {
 
 	private static final Logger log = LoggerFactory.getLogger(DataSeeder.class);

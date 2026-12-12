@@ -7,6 +7,7 @@ const MENU = [
   { to: '/admin/products', label: '상품 관리', id: 'products' },
   { to: '/admin/inventory', label: '재고 관리', id: 'inventory' },
   { to: '/admin/orders', label: '주문 관리', id: 'orders' },
+  { to: '/admin/coupons', label: '쿠폰 관리', id: 'coupons' },
   { to: '/admin/members', label: '회원 관리', id: 'members' },
   { to: '/admin/sales', label: '매출 관리', id: 'sales' },
   { to: '/admin/boards', label: '게시판 관리', id: 'boards' },

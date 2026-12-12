@@ -32,8 +32,8 @@ public class OrderController {
 	}
 
 	@PostMapping("/orders/preview")
-	public PreviewResponse preview(@RequestBody PreviewRequest req) {
-		return orderService.preview(req.lines());
+	public PreviewResponse preview(@AuthenticationPrincipal AuthMember me, @RequestBody PreviewRequest req) {
+		return orderService.preview(me.memberId(), req.lines(), req.memberCouponId());
 	}
 
 	@PostMapping("/orders")

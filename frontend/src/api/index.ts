@@ -3,6 +3,13 @@ import type {
   Address,
   CartItem,
   Category,
+  Coupon,
+  CouponOption,
+  CouponStatus,
+  DiscountType,
+  CouponIssueType,
+  MemberCoupon,
+  MemberCouponStatus,
   Inquiry,
   InquiryType,
   InventoryHistory,
@@ -82,17 +89,22 @@ export interface CreateOrderInput {
   zipcode: string;
   address1: string;
   address2: string;
+  memberCouponId?: number;
 }
 export interface OrderPreview {
   items: CartItem[];
   itemsAmount: number;
   shippingFee: number;
+  couponDiscount: number;
+  /** 실제로 할인에 반영된 쿠폰 (쓸 수 없는 쿠폰을 보냈으면 없음) */
+  memberCouponId?: number;
   totalAmount: number;
+  coupons: CouponOption[];
 }
 export type OrderDetailResponse = { order: Order; payment: Payment | null };
 
 export const orderApi = {
-  preview: (lines: OrderLineRequest[]) => data(http.post<OrderPreview>('/orders/preview', { lines })),
+  preview: (lines: OrderLineRequest[], memberCouponId?: number) => data(http.post<OrderPreview>('/orders/preview', { lines, memberCouponId })),
   create: (input: CreateOrderInput) => data(http.post<Order>('/orders', input)),
   list: (params: { status?: OrderStatus; months?: number }) => data(http.get<Order[]>('/orders', { params })),
   detail: (orderNo: string) => data(http.get<OrderDetailResponse>(`/orders/${orderNo}`)),
@@ -101,6 +113,12 @@ export const orderApi = {
   // 3333 카드는 서버가 5초 지연하므로 타임아웃을 넉넉히 둔다
   pay: (orderNo: string, cardNumber: string, idempotencyKey: string) =>
     data(http.post<Payment>('/payments', { orderNo, cardNumber }, { headers: { 'Idempotency-Key': idempotencyKey }, timeout: 15_000 })),
+};
+
+// ── 쿠폰 ──
+export const couponApi = {
+  mine: (status?: MemberCouponStatus) => data(http.get<MemberCoupon[]>('/coupons/me', { params: { status } })),
+  claim: (code: string) => data(http.post<MemberCoupon>('/coupons/claim', { code })),
 };
 
 // ── 리뷰 ──
@@ -169,6 +187,19 @@ export interface CreateProductInput {
   options: { size: string; color: string; stock: number }[];
 }
 export type AdminReviewRow = Review & { productName: string };
+export interface CreateCouponInput {
+  name: string;
+  code?: string;
+  discountType: DiscountType;
+  discountValue: number;
+  maxDiscount?: number;
+  minOrderAmount: number;
+  validFrom: string;
+  validTo: string;
+  validDays?: number;
+  issueType: CouponIssueType;
+  totalQuantity?: number;
+}
 
 export interface AdminProductQuery {
   q?: string;
@@ -215,4 +246,9 @@ export const adminApi = {
   deleteNotice: (id: number) => data(http.delete<void>(`/admin/notices/${id}`)),
   reviews: (keyword?: string) => data(http.get<AdminReviewRow[]>('/admin/reviews', { params: { keyword } })),
   setReviewHidden: (id: number, isHidden: boolean) => data(http.patch<void>(`/admin/reviews/${id}`, { isHidden })),
+  coupons: (q: { status?: CouponStatus; page?: number }) => data(http.get<Page<Coupon>>('/admin/coupons', { params: q })),
+  createCoupon: (input: CreateCouponInput) => data(http.post<Coupon>('/admin/coupons', input)),
+  updateCoupon: (id: number, input: { name?: string; status?: CouponStatus }) => data(http.patch<Coupon>(`/admin/coupons/${id}`, input)),
+  issueCoupon: (id: number, target: { memberIds: number[] } | { all: true }) =>
+    data(http.post<{ issued: number; skipped: number }>(`/admin/coupons/${id}/issue`, target)),
 };

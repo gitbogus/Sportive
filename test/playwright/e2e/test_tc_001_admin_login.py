@@ -12,7 +12,7 @@ from playwright.sync_api import Page, expect
 ADMIN_ID = os.environ.get("ADMIN_LOGIN_ID", "admin")
 PASSWORD = os.environ.get("TEST_PASSWORD", "Test1234!")
 
-ADMIN_MENU = ["대시보드", "상품 관리", "재고 관리", "주문 관리", "회원 관리", "매출 관리", "게시판 관리"]
+ADMIN_MENU = ["대시보드", "상품 관리", "재고 관리", "주문 관리", "쿠폰 관리", "회원 관리", "매출 관리", "게시판 관리"]
 
 
 def test_tc_001_관리자_로그인_후_대시보드_진입(page: Page) -> None:
@@ -41,7 +41,7 @@ def test_tc_001_관리자_로그인_후_대시보드_진입(page: Page) -> None:
     expect(page.get_by_test_id("admin-dashboard")).to_be_visible()
     expect(page.get_by_role("heading", name="대시보드", level=1)).to_be_visible()
 
-    # 관리자 메뉴: 7개 메뉴가 있고 "대시보드"가 현재 메뉴로 선택되어 있다
+    # 관리자 메뉴: 8개 메뉴가 있고 "대시보드"가 현재 메뉴로 선택되어 있다
     nav = page.get_by_role("navigation", name="관리자 메뉴")
     expect(nav.get_by_role("link")).to_have_text(ADMIN_MENU)
     expect(nav.get_by_role("link", name="대시보드")).to_have_attribute("aria-current", "page")

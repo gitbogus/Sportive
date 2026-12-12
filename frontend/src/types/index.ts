@@ -152,6 +152,10 @@ export interface Order {
   items: OrderItem[];
   itemsAmount: number;
   shippingFee: number;
+  /** 쿠폰 할인액 (없으면 0). totalAmount = itemsAmount + shippingFee - couponDiscount */
+  couponDiscount: number;
+  couponName?: string;
+  memberCouponId?: number;
   totalAmount: number;
   receiverName: string;
   receiverPhone: string;
@@ -230,4 +234,65 @@ export interface ApiErrorBody {
   status: number;
   traceId?: string;
   errors?: { field: string; reason: string }[];
+}
+
+// ── 쿠폰 (CPN-001 ~ CPN-010) ──
+export type DiscountType = 'FIXED' | 'PERCENT';
+export type CouponIssueType = 'ADMIN' | 'CODE' | 'SIGNUP';
+export type CouponStatus = 'ACTIVE' | 'STOPPED';
+export type MemberCouponStatus = 'AVAILABLE' | 'USED' | 'EXPIRED';
+export type CouponUnusableReason = 'USED' | 'EXPIRED' | 'NOT_STARTED' | 'STOPPED' | 'MIN_ORDER_AMOUNT';
+
+/** 내 쿠폰함 */
+export interface MemberCoupon {
+  memberCouponId: number;
+  couponId: number;
+  name: string;
+  discountType: DiscountType;
+  discountValue: number;
+  maxDiscount?: number;
+  minOrderAmount: number;
+  status: MemberCouponStatus;
+  validFrom: string;
+  expiresAt: string;
+  expiringSoon: boolean;
+  issuedAt: string;
+  usedAt?: string;
+  usedOrderNo?: string;
+}
+
+/** 주문서 쿠폰 목록 항목 */
+export interface CouponOption {
+  memberCouponId: number;
+  name: string;
+  discountType: DiscountType;
+  discountValue: number;
+  maxDiscount?: number;
+  minOrderAmount: number;
+  expiresAt: string;
+  discount: number;
+  usable: boolean;
+  reason?: CouponUnusableReason;
+}
+
+/** 관리자 쿠폰 */
+export interface Coupon {
+  couponId: number;
+  name: string;
+  code?: string;
+  discountType: DiscountType;
+  discountValue: number;
+  maxDiscount?: number;
+  minOrderAmount: number;
+  validFrom: string;
+  validTo: string;
+  validDays?: number;
+  issueType: CouponIssueType;
+  totalQuantity?: number;
+  issuedCount: number;
+  usedCount: number;
+  discountTotal: number;
+  status: CouponStatus;
+  createdBy: string;
+  createdAt: string;
 }

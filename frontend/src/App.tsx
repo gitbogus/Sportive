@@ -23,6 +23,7 @@ import AdminOrdersPage from './pages/admin/OrdersPage';
 import AdminMembersPage from './pages/admin/MembersPage';
 import AdminSalesPage from './pages/admin/SalesPage';
 import AdminBoardsPage from './pages/admin/BoardsPage';
+import AdminCouponsPage from './pages/admin/CouponsPage';
 
 // 3-1 화면 메뉴 구조: 사용자 U-001~U-008 / 관리자 A-001~A-007
 export default function App() {
@@ -45,6 +46,7 @@ export default function App() {
       <Route path="admin" element={<RequireAdmin><AdminLayout /></RequireAdmin>}>
         <Route index element={<DashboardPage />} />
         <Route path="products" element={<AdminProductsPage />} />
+        <Route path="coupons" element={<AdminCouponsPage />} />
         <Route path="inventory" element={<AdminInventoryPage />} />
         <Route path="orders" element={<AdminOrdersPage />} />
         <Route path="members" element={<AdminMembersPage />} />

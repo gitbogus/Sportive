@@ -31,10 +31,21 @@ public final class Rules {
 		return LocalDate.now(SEOUL);
 	}
 
+	/** 서울 기준 그날 00:00:00 */
+	public static java.time.Instant startOfDay(LocalDate day) {
+		return day.atStartOfDay(SEOUL).toInstant();
+	}
+
+	/** BR-022: 서울 기준 그날 23:59:59.999999 (PostgreSQL timestamptz 정밀도: 마이크로초) */
+	public static java.time.Instant endOfDay(LocalDate day) {
+		return day.plusDays(1).atStartOfDay(SEOUL).toInstant().minusNanos(1_000);
+	}
+
 	private static final Pattern LOGIN_ID = Pattern.compile("^[a-z0-9]{4,20}$");
 	private static final Pattern EMAIL = Pattern.compile("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$");
 	private static final Pattern PHONE = Pattern.compile("^010-\\d{4}-\\d{4}$");
 	private static final Pattern ZIPCODE = Pattern.compile("^\\d{5}$");
+	private static final Pattern KOREAN_NAME = Pattern.compile("^[가-힣]{2,20}$");
 
 	public static String loginId(String v) {
 		return v != null && LOGIN_ID.matcher(v).matches() ? null : "아이디는 영문 소문자·숫자 4~20자입니다.";
@@ -49,6 +60,11 @@ public final class Rules {
 	public static String name(String v) {
 		int len = v == null ? 0 : v.trim().length();
 		return len >= 2 && len <= 20 ? null : "이름은 2~20자입니다.";
+	}
+
+	/** 받는 분: 완성된 한글 2~20자 */
+	public static String koreanName(String v) {
+		return v != null && KOREAN_NAME.matcher(v.trim()).matches() ? null : "받는 분은 한글 2~20자로 입력해 주세요.";
 	}
 
 	public static String email(String v) {

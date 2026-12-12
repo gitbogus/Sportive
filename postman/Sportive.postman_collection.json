@@ -84,6 +84,78 @@
     {
       "key": "salesTo",
       "value": ""
+    },
+    {
+      "key": "cpnFrom",
+      "value": ""
+    },
+    {
+      "key": "cpnTo",
+      "value": ""
+    },
+    {
+      "key": "cpnUnit",
+      "value": ""
+    },
+    {
+      "key": "cpnMin",
+      "value": ""
+    },
+    {
+      "key": "cpnMax",
+      "value": ""
+    },
+    {
+      "key": "cpnTotal",
+      "value": ""
+    },
+    {
+      "key": "userMemberId",
+      "value": ""
+    },
+    {
+      "key": "cpnPercentId",
+      "value": ""
+    },
+    {
+      "key": "memberCouponId",
+      "value": ""
+    },
+    {
+      "key": "cpnOrderNo",
+      "value": ""
+    },
+    {
+      "key": "cpnPayKey",
+      "value": ""
+    },
+    {
+      "key": "cpnPaymentId",
+      "value": ""
+    },
+    {
+      "key": "couponCode",
+      "value": ""
+    },
+    {
+      "key": "couponCodeLower",
+      "value": ""
+    },
+    {
+      "key": "cpnCodeId",
+      "value": ""
+    },
+    {
+      "key": "codeMemberCouponId",
+      "value": ""
+    },
+    {
+      "key": "cpnOrderA",
+      "value": ""
+    },
+    {
+      "key": "cpnOrderB",
+      "value": ""
     }
   ],
   "event": [
@@ -1003,6 +1075,65 @@
             "body": {
               "mode": "raw",
               "raw": "{\n  \"lines\": [],\n  \"receiverName\": \"\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "주문 생성 - 받는 분 한글 아님 (오류)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('400 VALIDATION_ERROR', () => {",
+                  "  pm.response.to.have.status(400);",
+                  "  pm.expect(pm.response.json().code).to.eql('VALIDATION_ERROR');",
+                  "});",
+                  "pm.test('receiverName 필드 오류 (영문·숫자·공백 불가)', () => {",
+                  "  const e = pm.response.json().errors.find((x) => x.field === 'receiverName');",
+                  "  pm.expect(e.reason).to.eql('받는 분은 한글 2~20자로 입력해 주세요.');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/orders",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "orders"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"lines\": [\n    {\n      \"optionId\": {{optionId}},\n      \"quantity\": 2\n    }\n  ],\n  \"fromCart\": false,\n  \"receiverName\": \"Kim 스포1\",\n  \"receiverPhone\": \"010-1234-0001\",\n  \"zipcode\": \"06236\",\n  \"address1\": \"서울특별시 강남구 테헤란로 123\",\n  \"address2\": \"5층\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -3259,7 +3390,2286 @@
       ]
     },
     {
-      "name": "8. 정리",
+      "name": "8. 쿠폰",
+      "description": "CPN-001~010: 쿠폰 생성 검증, 지급, 코드 등록, 주문서 적용, 결제 시 사용(BR-017 재검증), 환불 시 복구, 중지. 매번 새 쿠폰을 만들고 코드는 시간값으로 만들어 같은 DB에서 다시 실행해도 된다.",
+      "item": [
+        {
+          "name": "미리보기 - 쿠폰 없이 1개 (단가 확인)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200, 쿠폰 할인 0, 쿠폰 목록 포함', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  const b = pm.response.json();",
+                  "  pm.expect(b.couponDiscount).to.eql(0);",
+                  "  pm.expect(b.coupons).to.be.an('array');",
+                  "  pm.expect(b.totalAmount).to.eql(b.itemsAmount + b.shippingFee);",
+                  "  pm.collectionVariables.set('cpnUnit', b.itemsAmount);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/orders/preview",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "orders",
+                "preview"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"lines\": [\n    {\n      \"optionId\": {{optionId}},\n      \"quantity\": 1\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "내 정보 (회원 번호)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));",
+                  "pm.collectionVariables.set('userMemberId', pm.response.json().memberId);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/members/me",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "members",
+                "me"
+              ]
+            },
+            "description": "",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "쿠폰 생성 - 정액인데 최소 주문 금액 ≤ 할인액 (오류)",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// 서울 날짜 (YYYY-MM-DD)",
+                  "const seoul = (days) => new Date(Date.now() + 9 * 3600e3 + days * 86400e3).toISOString().slice(0, 10);",
+                  "pm.collectionVariables.set('cpnFrom', seoul(0));",
+                  "pm.collectionVariables.set('cpnTo', seoul(30));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('400 VALIDATION_ERROR', () => {",
+                  "  pm.response.to.have.status(400);",
+                  "  pm.expect(pm.response.json().code).to.eql('VALIDATION_ERROR');",
+                  "});",
+                  "pm.test('minOrderAmount 필드 오류', () => pm.expect(pm.response.json().errors.map((e) => e.field)).to.include('minOrderAmount'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/coupons",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "coupons"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"잘못된 정액 쿠폰\",\n  \"discountType\": \"FIXED\",\n  \"discountValue\": 5000,\n  \"minOrderAmount\": 3000,\n  \"validFrom\": \"{{cpnFrom}}\",\n  \"validTo\": \"{{cpnTo}}\",\n  \"issueType\": \"ADMIN\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "쿠폰 생성 - 할인율 90% 초과 (오류)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('400 VALIDATION_ERROR', () => {",
+                  "  pm.response.to.have.status(400);",
+                  "  pm.expect(pm.response.json().code).to.eql('VALIDATION_ERROR');",
+                  "});",
+                  "pm.test('discountValue 필드 오류', () => pm.expect(pm.response.json().errors.map((e) => e.field)).to.include('discountValue'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/coupons",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "coupons"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"95% 쿠폰\",\n  \"discountType\": \"PERCENT\",\n  \"discountValue\": 95,\n  \"validFrom\": \"{{cpnFrom}}\",\n  \"validTo\": \"{{cpnTo}}\",\n  \"issueType\": \"ADMIN\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "쿠폰 생성 - 일반 회원 (오류)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('403 FORBIDDEN', () => {",
+                  "  pm.response.to.have.status(403);",
+                  "  pm.expect(pm.response.json().code).to.eql('FORBIDDEN');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/coupons",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "coupons"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"회원이 만든 쿠폰\",\n  \"discountType\": \"FIXED\",\n  \"discountValue\": 1000,\n  \"validFrom\": \"{{cpnFrom}}\",\n  \"validTo\": \"{{cpnTo}}\",\n  \"issueType\": \"ADMIN\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "쿠폰 생성 - 정률 10% (최소 주문 = 단가×2, 최대 할인 한도)",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// 2개 주문하면 최소 주문 금액을 넘고, 10% 할인액이 최대 한도에 걸리도록 만든다",
+                  "const unit = Number(pm.collectionVariables.get('cpnUnit'));",
+                  "pm.collectionVariables.set('cpnMin', unit * 2);",
+                  "pm.collectionVariables.set('cpnMax', Math.floor(unit * 2 / 10) - 100);"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('201, 사용 중 쿠폰', () => {",
+                  "  pm.response.to.have.status(201);",
+                  "  const b = pm.response.json();",
+                  "  pm.expect(b.status).to.eql('ACTIVE');",
+                  "  pm.expect(b.discountType).to.eql('PERCENT');",
+                  "  pm.expect(b.issuedCount).to.eql(0);",
+                  "  pm.expect(b.maxDiscount).to.eql(Number(pm.collectionVariables.get('cpnMax')));",
+                  "  pm.collectionVariables.set('cpnPercentId', b.couponId);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/coupons",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "coupons"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"API 테스트 10% 쿠폰\",\n  \"discountType\": \"PERCENT\",\n  \"discountValue\": 10,\n  \"maxDiscount\": {{cpnMax}},\n  \"minOrderAmount\": {{cpnMin}},\n  \"validFrom\": \"{{cpnFrom}}\",\n  \"validTo\": \"{{cpnTo}}\",\n  \"validDays\": 30,\n  \"issueType\": \"ADMIN\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "쿠폰 지급 - user1",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200, 1명 지급', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json()).to.eql({ issued: 1, skipped: 0 });",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/coupons/{{cpnPercentId}}/issue",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "coupons",
+                "{{cpnPercentId}}",
+                "issue"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"memberIds\": [{{userMemberId}}]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "쿠폰 지급 - 같은 회원 다시 (건너뜀)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200, 이미 받은 회원은 건너뜀', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json()).to.eql({ issued: 0, skipped: 1 });",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/coupons/{{cpnPercentId}}/issue",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "coupons",
+                "{{cpnPercentId}}",
+                "issue"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"memberIds\": [{{userMemberId}}]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "쿠폰함 - 사용 가능",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const mc = pm.response.json().find((x) => x.couponId === Number(pm.collectionVariables.get('cpnPercentId')));",
+                  "pm.test('200, 지급받은 쿠폰이 사용 가능 상태', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(mc).to.be.an('object');",
+                  "  pm.expect(mc.status).to.eql('AVAILABLE');",
+                  "  pm.expect(mc.expiresAt).to.be.a('string');",
+                  "});",
+                  "pm.collectionVariables.set('memberCouponId', mc.memberCouponId);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/coupons/me?status=AVAILABLE",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "coupons",
+                "me"
+              ],
+              "query": [
+                {
+                  "key": "status",
+                  "value": "AVAILABLE"
+                }
+              ]
+            },
+            "description": "",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "미리보기 - 1개 (최소 주문 금액 미달로 적용 안 됨)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const b = pm.response.json();",
+                  "const opt = (b.coupons || []).find((x) => x.memberCouponId === Number(pm.collectionVariables.get('memberCouponId')));",
+                  "pm.test('200, 할인 0', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(b.couponDiscount).to.eql(0);",
+                  "  pm.expect(b.totalAmount).to.eql(b.itemsAmount + b.shippingFee);",
+                  "});",
+                  "pm.test('쿠폰 목록: 사용 불가, 이유 MIN_ORDER_AMOUNT', () => {",
+                  "  pm.expect(opt.usable).to.eql(false);",
+                  "  pm.expect(opt.reason).to.eql('MIN_ORDER_AMOUNT');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/orders/preview",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "orders",
+                "preview"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"lines\": [\n    {\n      \"optionId\": {{optionId}},\n      \"quantity\": 1\n    }\n  ],\n  \"memberCouponId\": {{memberCouponId}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "미리보기 - 2개 (쿠폰 적용, 최대 할인 한도)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const b = pm.response.json();",
+                  "const opt = (b.coupons || []).find((x) => x.memberCouponId === Number(pm.collectionVariables.get('memberCouponId')));",
+                  "const max = Number(pm.collectionVariables.get('cpnMax'));",
+                  "pm.test('200, 할인액 = 최대 할인 한도 (10%가 한도보다 큼)', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(Math.floor(b.itemsAmount / 10)).to.be.above(max);",
+                  "  pm.expect(b.couponDiscount).to.eql(max);",
+                  "  pm.expect(b.memberCouponId).to.eql(Number(pm.collectionVariables.get('memberCouponId')));",
+                  "});",
+                  "pm.test('결제 금액 = 상품금액 + 배송비 - 쿠폰 할인 (배송비는 할인 전 금액 기준)', () => {",
+                  "  pm.expect(b.shippingFee).to.eql(b.itemsAmount >= 50000 ? 0 : 3000);",
+                  "  pm.expect(b.totalAmount).to.eql(b.itemsAmount + b.shippingFee - b.couponDiscount);",
+                  "});",
+                  "pm.test('쿠폰 목록: 사용 가능, 예상 할인액', () => {",
+                  "  pm.expect(opt.usable).to.eql(true);",
+                  "  pm.expect(opt.discount).to.eql(max);",
+                  "});",
+                  "pm.collectionVariables.set('cpnTotal', b.totalAmount);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/orders/preview",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "orders",
+                "preview"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"lines\": [\n    {\n      \"optionId\": {{optionId}},\n      \"quantity\": 2\n    }\n  ],\n  \"memberCouponId\": {{memberCouponId}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "주문 생성 - 최소 주문 금액 미달 (오류)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('400 COUPON_MIN_ORDER', () => {",
+                  "  pm.response.to.have.status(400);",
+                  "  pm.expect(pm.response.json().code).to.eql('COUPON_MIN_ORDER');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/orders",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "orders"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"lines\": [\n    {\n      \"optionId\": {{optionId}},\n      \"quantity\": 1\n    }\n  ],\n  \"memberCouponId\": {{memberCouponId}},\n  \"receiverName\": \"김스포\",\n  \"receiverPhone\": \"010-1234-0001\",\n  \"zipcode\": \"06236\",\n  \"address1\": \"서울특별시 강남구 테헤란로 123\",\n  \"address2\": \"5층\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "주문 생성 - 다른 회원의 쿠폰 (오류)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('404 COUPON_NOT_FOUND', () => {",
+                  "  pm.response.to.have.status(404);",
+                  "  pm.expect(pm.response.json().code).to.eql('COUPON_NOT_FOUND');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/orders",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "orders"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"lines\": [\n    {\n      \"optionId\": {{optionId}},\n      \"quantity\": 2\n    }\n  ],\n  \"memberCouponId\": {{memberCouponId}},\n  \"receiverName\": \"김스포\",\n  \"receiverPhone\": \"010-1234-0001\",\n  \"zipcode\": \"06236\",\n  \"address1\": \"서울특별시 강남구 테헤란로 123\",\n  \"address2\": \"5층\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "주문 생성 - 쿠폰 적용 (할인액은 서버가 계산)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('201, 보낸 할인액은 무시하고 서버가 계산', () => {",
+                  "  pm.response.to.have.status(201);",
+                  "  const o = pm.response.json();",
+                  "  pm.expect(o.status).to.eql('ORDERED');",
+                  "  pm.expect(o.couponDiscount).to.eql(Number(pm.collectionVariables.get('cpnMax')));",
+                  "  pm.expect(o.totalAmount).to.eql(Number(pm.collectionVariables.get('cpnTotal')));",
+                  "  pm.expect(o.couponName).to.eql('API 테스트 10% 쿠폰');",
+                  "  pm.collectionVariables.set('cpnOrderNo', o.orderNo);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/orders",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "orders"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"lines\": [\n    {\n      \"optionId\": {{optionId}},\n      \"quantity\": 2\n    }\n  ],\n  \"memberCouponId\": {{memberCouponId}},\n  \"couponDiscount\": 999999,\n  \"totalAmount\": 1,\n  \"receiverName\": \"김스포\",\n  \"receiverPhone\": \"010-1234-0001\",\n  \"zipcode\": \"06236\",\n  \"address1\": \"서울특별시 강남구 테헤란로 123\",\n  \"address2\": \"5층\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "결제 - 쿠폰 주문 1111",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set('cpnPayKey', pm.variables.replaceIn('{{$guid}}'));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200, 할인된 금액으로 결제', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  const p = pm.response.json();",
+                  "  pm.expect(p.status).to.eql('SUCCESS');",
+                  "  pm.expect(p.amount).to.eql(Number(pm.collectionVariables.get('cpnTotal')));",
+                  "  pm.collectionVariables.set('cpnPaymentId', p.paymentId);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{cpnPayKey}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/payments",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "payments"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"orderNo\": \"{{cpnOrderNo}}\",\n  \"cardNumber\": \"1111\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "결제 - 같은 키로 재요청 (같은 결제 ID)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200, 같은 결제 반환', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().paymentId).to.eql(Number(pm.collectionVariables.get('cpnPaymentId')));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{cpnPayKey}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/payments",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "payments"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"orderNo\": \"{{cpnOrderNo}}\",\n  \"cardNumber\": \"1111\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "쿠폰함 - 사용 완료 (주문번호 표시)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const mc = pm.response.json().find((x) => x.memberCouponId === Number(pm.collectionVariables.get('memberCouponId')));",
+                  "pm.test('200, 사용 완료 + 사용한 주문번호', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(mc.status).to.eql('USED');",
+                  "  pm.expect(mc.usedOrderNo).to.eql(pm.collectionVariables.get('cpnOrderNo'));",
+                  "  pm.expect(mc.usedAt).to.be.a('string');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/coupons/me?status=USED",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "coupons",
+                "me"
+              ],
+              "query": [
+                {
+                  "key": "status",
+                  "value": "USED"
+                }
+              ]
+            },
+            "description": "",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "주문 생성 - 이미 사용한 쿠폰 (오류)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('409 COUPON_UNAVAILABLE', () => {",
+                  "  pm.response.to.have.status(409);",
+                  "  pm.expect(pm.response.json().code).to.eql('COUPON_UNAVAILABLE');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/orders",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "orders"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"lines\": [\n    {\n      \"optionId\": {{optionId}},\n      \"quantity\": 2\n    }\n  ],\n  \"memberCouponId\": {{memberCouponId}},\n  \"receiverName\": \"김스포\",\n  \"receiverPhone\": \"010-1234-0001\",\n  \"zipcode\": \"06236\",\n  \"address1\": \"서울특별시 강남구 테헤란로 123\",\n  \"address2\": \"5층\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "주문 상세 - 쿠폰 할인 표시",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200, 결제 완료 + 쿠폰 정보', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  const o = pm.response.json().order;",
+                  "  pm.expect(o.status).to.eql('PAID');",
+                  "  pm.expect(o.couponDiscount).to.eql(Number(pm.collectionVariables.get('cpnMax')));",
+                  "  pm.expect(o.memberCouponId).to.eql(Number(pm.collectionVariables.get('memberCouponId')));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/orders/{{cpnOrderNo}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "orders",
+                "{{cpnOrderNo}}"
+              ]
+            },
+            "description": "",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "주문 취소 (환불) - 쿠폰 복구",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200, 환불 완료', () => { pm.response.to.have.status(200); pm.expect(pm.response.json().status).to.eql('REFUNDED'); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/orders/{{cpnOrderNo}}/cancel",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "orders",
+                "{{cpnOrderNo}}",
+                "cancel"
+              ]
+            },
+            "description": "",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "쿠폰함 - 환불 후 다시 사용 가능",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const mc = pm.response.json().find((x) => x.memberCouponId === Number(pm.collectionVariables.get('memberCouponId')));",
+                  "pm.test('200, 사용 가능으로 복구', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(mc).to.be.an('object');",
+                  "  pm.expect(mc.status).to.eql('AVAILABLE');",
+                  "  pm.expect(mc).to.not.have.property('usedOrderNo');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/coupons/me?status=AVAILABLE",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "coupons",
+                "me"
+              ],
+              "query": [
+                {
+                  "key": "status",
+                  "value": "AVAILABLE"
+                }
+              ]
+            },
+            "description": "",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "쿠폰 생성 - 코드 쿠폰, 수량 1장",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set('couponCode', 'API' + Date.now().toString().slice(-12));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('201, 코드는 대문자', () => {",
+                  "  pm.response.to.have.status(201);",
+                  "  const b = pm.response.json();",
+                  "  pm.expect(b.code).to.eql(pm.collectionVariables.get('couponCode'));",
+                  "  pm.expect(b.totalQuantity).to.eql(1);",
+                  "  pm.collectionVariables.set('cpnCodeId', b.couponId);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/coupons",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "coupons"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"API 테스트 코드 쿠폰\",\n  \"code\": \"{{couponCode}}\",\n  \"discountType\": \"FIXED\",\n  \"discountValue\": 3000,\n  \"minOrderAmount\": 10000,\n  \"validFrom\": \"{{cpnFrom}}\",\n  \"validTo\": \"{{cpnTo}}\",\n  \"issueType\": \"CODE\",\n  \"totalQuantity\": 1\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "쿠폰 생성 - 이미 있는 코드 (오류)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('409 DUPLICATE_COUPON_CODE', () => {",
+                  "  pm.response.to.have.status(409);",
+                  "  pm.expect(pm.response.json().code).to.eql('DUPLICATE_COUPON_CODE');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/coupons",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "coupons"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"중복 코드 쿠폰\",\n  \"code\": \"{{couponCode}}\",\n  \"discountType\": \"FIXED\",\n  \"discountValue\": 3000,\n  \"minOrderAmount\": 10000,\n  \"validFrom\": \"{{cpnFrom}}\",\n  \"validTo\": \"{{cpnTo}}\",\n  \"issueType\": \"CODE\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "쿠폰 등록 - 없는 코드 (오류)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('400 COUPON_CODE_INVALID', () => {",
+                  "  pm.response.to.have.status(400);",
+                  "  pm.expect(pm.response.json().code).to.eql('COUPON_CODE_INVALID');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/coupons/claim",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "coupons",
+                "claim"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"NOSUCHCODE999\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "쿠폰 등록 - 소문자로 입력해도 등록",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set('couponCodeLower', pm.collectionVariables.get('couponCode').toLowerCase());"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('201, 쿠폰함에 추가', () => {",
+                  "  pm.response.to.have.status(201);",
+                  "  const mc = pm.response.json();",
+                  "  pm.expect(mc.couponId).to.eql(Number(pm.collectionVariables.get('cpnCodeId')));",
+                  "  pm.expect(mc.status).to.eql('AVAILABLE');",
+                  "  pm.collectionVariables.set('codeMemberCouponId', mc.memberCouponId);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/coupons/claim",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "coupons",
+                "claim"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"  {{couponCodeLower}} \"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "쿠폰 등록 - 같은 코드 다시 (오류)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('409 COUPON_ALREADY_ISSUED', () => {",
+                  "  pm.response.to.have.status(409);",
+                  "  pm.expect(pm.response.json().code).to.eql('COUPON_ALREADY_ISSUED');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/coupons/claim",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "coupons",
+                "claim"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"{{couponCode}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "쿠폰 지급 - 남은 수량 부족 (오류)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('409 COUPON_SOLD_OUT', () => {",
+                  "  pm.response.to.have.status(409);",
+                  "  pm.expect(pm.response.json().code).to.eql('COUPON_SOLD_OUT');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/coupons/{{cpnCodeId}}/issue",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "coupons",
+                "{{cpnCodeId}}",
+                "issue"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"all\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "주문 A 생성 - 코드 쿠폰",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('201, 할인 3,000원', () => {",
+                  "  pm.response.to.have.status(201);",
+                  "  pm.expect(pm.response.json().couponDiscount).to.eql(3000);",
+                  "  pm.collectionVariables.set('cpnOrderA', pm.response.json().orderNo);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/orders",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "orders"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"lines\": [\n    {\n      \"optionId\": {{optionId}},\n      \"quantity\": 1\n    }\n  ],\n  \"memberCouponId\": {{codeMemberCouponId}},\n  \"receiverName\": \"김스포\",\n  \"receiverPhone\": \"010-1234-0001\",\n  \"zipcode\": \"06236\",\n  \"address1\": \"서울특별시 강남구 테헤란로 123\",\n  \"address2\": \"5층\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "주문 B 생성 - 같은 쿠폰 (주문 단계에서는 허용)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('201, 쿠폰은 결제할 때 사용 처리되므로 주문은 만들어짐', () => {",
+                  "  pm.response.to.have.status(201);",
+                  "  pm.expect(pm.response.json().couponDiscount).to.eql(3000);",
+                  "  pm.collectionVariables.set('cpnOrderB', pm.response.json().orderNo);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/orders",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "orders"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"lines\": [\n    {\n      \"optionId\": {{optionId}},\n      \"quantity\": 1\n    }\n  ],\n  \"memberCouponId\": {{codeMemberCouponId}},\n  \"receiverName\": \"김스포\",\n  \"receiverPhone\": \"010-1234-0001\",\n  \"zipcode\": \"06236\",\n  \"address1\": \"서울특별시 강남구 테헤란로 123\",\n  \"address2\": \"5층\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "주문 B 결제",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200, 결제 성공', () => { pm.response.to.have.status(200); pm.expect(pm.response.json().status).to.eql('SUCCESS'); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/payments",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "payments"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"orderNo\": \"{{cpnOrderB}}\",\n  \"cardNumber\": \"1111\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "주문 A 결제 - 쿠폰이 이미 사용됨 (오류)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('409 COUPON_UNAVAILABLE', () => {",
+                  "  pm.response.to.have.status(409);",
+                  "  pm.expect(pm.response.json().code).to.eql('COUPON_UNAVAILABLE');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/payments",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "payments"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"orderNo\": \"{{cpnOrderA}}\",\n  \"cardNumber\": \"1111\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "주문 A 상세 - 결제 실패 처리",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200, 결제 실패 + 실패 이유 COUPON_UNAVAILABLE', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  const b = pm.response.json();",
+                  "  pm.expect(b.order.status).to.eql('PAYMENT_FAILED');",
+                  "  pm.expect(b.payment.status).to.eql('FAILED');",
+                  "  pm.expect(b.payment.failReason).to.eql('COUPON_UNAVAILABLE');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/orders/{{cpnOrderA}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "orders",
+                "{{cpnOrderA}}"
+              ]
+            },
+            "description": "",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "관리자 쿠폰 상세 - 발급·사용 현황",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200, 발급 1 / 사용 1 / 할인 총액 3,000', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  const b = pm.response.json();",
+                  "  pm.expect(b.issuedCount).to.eql(1);",
+                  "  pm.expect(b.usedCount).to.eql(1);",
+                  "  pm.expect(b.discountTotal).to.eql(3000);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/admin/coupons/{{cpnCodeId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "coupons",
+                "{{cpnCodeId}}"
+              ]
+            },
+            "description": "",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "주문 A 취소",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200, 취소', () => { pm.response.to.have.status(200); pm.expect(pm.response.json().status).to.eql('CANCELLED'); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/orders/{{cpnOrderA}}/cancel",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "orders",
+                "{{cpnOrderA}}",
+                "cancel"
+              ]
+            },
+            "description": "",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "주문 B 취소 (환불)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200, 환불 완료', () => { pm.response.to.have.status(200); pm.expect(pm.response.json().status).to.eql('REFUNDED'); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/orders/{{cpnOrderB}}/cancel",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "orders",
+                "{{cpnOrderB}}",
+                "cancel"
+              ]
+            },
+            "description": "",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "쿠폰 수정 - 바꿀 내용 없음 (오류)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('400 VALIDATION_ERROR', () => {",
+                  "  pm.response.to.have.status(400);",
+                  "  pm.expect(pm.response.json().code).to.eql('VALIDATION_ERROR');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/coupons/{{cpnPercentId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "coupons",
+                "{{cpnPercentId}}"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "쿠폰 중지",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200, 중지됨', () => { pm.response.to.have.status(200); pm.expect(pm.response.json().status).to.eql('STOPPED'); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/coupons/{{cpnPercentId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "coupons",
+                "{{cpnPercentId}}"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"STOPPED\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "미리보기 - 중지된 쿠폰 (적용 안 됨)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const b = pm.response.json();",
+                  "const opt = (b.coupons || []).find((x) => x.memberCouponId === Number(pm.collectionVariables.get('memberCouponId')));",
+                  "pm.test('200, 할인 0, 이유 STOPPED', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(b.couponDiscount).to.eql(0);",
+                  "  pm.expect(opt.usable).to.eql(false);",
+                  "  pm.expect(opt.reason).to.eql('STOPPED');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/orders/preview",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "orders",
+                "preview"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"lines\": [\n    {\n      \"optionId\": {{optionId}},\n      \"quantity\": 2\n    }\n  ],\n  \"memberCouponId\": {{memberCouponId}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "주문 생성 - 중지된 쿠폰 (오류)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('409 COUPON_UNAVAILABLE', () => {",
+                  "  pm.response.to.have.status(409);",
+                  "  pm.expect(pm.response.json().code).to.eql('COUPON_UNAVAILABLE');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/orders",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "orders"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"lines\": [\n    {\n      \"optionId\": {{optionId}},\n      \"quantity\": 2\n    }\n  ],\n  \"memberCouponId\": {{memberCouponId}},\n  \"receiverName\": \"김스포\",\n  \"receiverPhone\": \"010-1234-0001\",\n  \"zipcode\": \"06236\",\n  \"address1\": \"서울특별시 강남구 테헤란로 123\",\n  \"address2\": \"5층\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "관리자 쿠폰 목록 - 중지 필터",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200, 중지한 쿠폰 포함, 모두 STOPPED', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  const list = pm.response.json().content;",
+                  "  pm.expect(list.map((c) => c.couponId)).to.include(Number(pm.collectionVariables.get('cpnPercentId')));",
+                  "  list.forEach((c) => pm.expect(c.status).to.eql('STOPPED'));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/admin/coupons?status=STOPPED&size=100",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "coupons"
+              ],
+              "query": [
+                {
+                  "key": "status",
+                  "value": "STOPPED"
+                },
+                {
+                  "key": "size",
+                  "value": "100"
+                }
+              ]
+            },
+            "description": "",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "쿠폰함 - 토큰 없이 (오류)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('401 UNAUTHORIZED', () => {",
+                  "  pm.response.to.have.status(401);",
+                  "  pm.expect(pm.response.json().code).to.eql('UNAUTHORIZED');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/coupons/me",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "coupons",
+                "me"
+              ]
+            },
+            "description": "",
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "9. 정리",
       "description": "테스트로 만든 리뷰를 지워 다음 실행에서도 같은 상품에 리뷰를 쓸 수 있게 한다",
       "item": [
         {

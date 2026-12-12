@@ -1,4 +1,4 @@
-import type { OrderStatus } from '../types';
+import type { CouponUnusableReason, DiscountType, MemberCouponStatus, OrderStatus } from '../types';
 
 export const won = (n: number) => `${n.toLocaleString('ko-KR')}원`;
 
@@ -35,3 +35,24 @@ export const ORDER_STATUS_LABEL: Record<OrderStatus, string> = {
 
 export const maskPhone = (p: string) => p.replace(/^(\d{3})-(\d{2})\d{2}-(\d{2})\d{2}$/, '$1-$2**-$3**');
 export const maskEmail = (e: string) => e.replace(/^(.{2})[^@]*(@.*)$/, '$1***$2');
+
+// ── 쿠폰 ──
+/** 혜택 표기: 10% 할인 (최대 5,000원) / 5,000원 할인 */
+export const couponBenefit = (c: { discountType: DiscountType; discountValue: number; maxDiscount?: number }) =>
+  c.discountType === 'PERCENT' ? `${c.discountValue}% 할인${c.maxDiscount ? ` (최대 ${won(c.maxDiscount)})` : ''}` : `${won(c.discountValue)} 할인`;
+
+export const couponCondition = (minOrderAmount: number) => (minOrderAmount > 0 ? `${won(minOrderAmount)} 이상 구매 시` : '금액 제한 없음');
+
+export const COUPON_REASON_LABEL: Record<CouponUnusableReason, string> = {
+  USED: '이미 사용함',
+  EXPIRED: '기간 만료',
+  NOT_STARTED: '사용 기간 전',
+  STOPPED: '사용 중지',
+  MIN_ORDER_AMOUNT: '최소 주문 금액 미달',
+};
+
+export const MEMBER_COUPON_STATUS_LABEL: Record<MemberCouponStatus, string> = {
+  AVAILABLE: '사용 가능',
+  USED: '사용 완료',
+  EXPIRED: '기간 만료',
+};

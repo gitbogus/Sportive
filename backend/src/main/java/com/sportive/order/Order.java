@@ -48,7 +48,13 @@ public class Order {
 
 	private int itemsAmount;
 	private int shippingFee;
+	/** 카드 결제 금액 = 상품 합계 + 배송비 - 쿠폰 할인 */
 	private int totalAmount;
+	/** 적용한 회원 쿠폰 (사용 처리는 결제 성공 시, BR-016) */
+	private Long memberCouponId;
+	/** 주문 당시 쿠폰 이름 스냅샷 */
+	private String couponName;
+	private int couponDiscount;
 	private String receiverName;
 	private String receiverPhone;
 	private String shippingAddress;
@@ -87,11 +93,19 @@ public class Order {
 		items.add(item);
 	}
 
-	/** 금액은 항상 서버가 계산한다 (PAY-007) */
+	/** 금액은 항상 서버가 계산한다 (PAY-007). 배송비는 할인 전 상품 합계 기준 (BR-013) */
 	public void calculateAmounts() {
 		itemsAmount = items.stream().mapToInt(OrderItem::getLineAmount).sum();
 		shippingFee = Rules.shippingFee(itemsAmount);
-		totalAmount = itemsAmount + shippingFee;
+		totalAmount = itemsAmount + shippingFee - couponDiscount;
+	}
+
+	/** 쿠폰 적용: 할인액은 서버가 쿠폰 조건으로 계산한 값 (BR-023) */
+	public void applyCoupon(Long memberCouponId, String couponName, int discount) {
+		this.memberCouponId = memberCouponId;
+		this.couponName = couponName;
+		this.couponDiscount = discount;
+		calculateAmounts();
 	}
 
 	public void changeStatus(OrderStatus to, String changedBy) {

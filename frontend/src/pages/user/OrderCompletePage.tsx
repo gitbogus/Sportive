@@ -37,6 +37,12 @@ export default function OrderCompletePage() {
             <dt>결제 금액</dt>
             <dd data-testid="order-complete-amount">{won(payment?.amount ?? order.totalAmount)}</dd>
           </div>
+          {order.couponDiscount > 0 && (
+            <div className="summary__row summary__discount">
+              <dt>쿠폰 할인</dt>
+              <dd data-testid="order-complete-coupon-discount">-{won(order.couponDiscount)}</dd>
+            </div>
+          )}
           <div className="summary__row">
             <dt>결제 일시</dt>
             <dd>{payment ? formatDateTime(payment.paidAt) : '-'}</dd>

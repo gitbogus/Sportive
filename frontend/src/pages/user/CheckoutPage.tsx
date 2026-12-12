@@ -1,15 +1,15 @@
 // U-005 주문서 및 가상 결제
 import { type ChangeEvent, type FormEvent, useEffect, useRef, useState } from 'react';
 import { Navigate, useLocation, useNavigate } from 'react-router-dom';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { authApi, orderApi } from '../../api';
 import { qk } from '../../hooks/queries';
 import { useAuth } from '../../hooks/useAuth';
 import { ProductImage } from '../../components/ProductCard';
 import { ErrorState, Field, PageLoading, Spinner } from '../../components/ui';
 import { errorMessage, isApiError } from '../../api/client';
-import { won } from '../../utils/format';
-import { validators } from '../../utils/rules';
+import { COUPON_REASON_LABEL, couponBenefit, couponCondition, formatDate, won } from '../../utils/format';
+import { formatPhone, onlyHangul, validators } from '../../utils/rules';
 import type { OrderLineRequest } from '../../types';
 
 interface CheckoutState {
@@ -22,6 +22,7 @@ const newKey = () => (crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-$
 const FAIL_TEXT: Record<string, string> = {
   CARD_DECLINED: '카드 승인이 거절되었습니다.',
   OUT_OF_STOCK: '결제 시점에 재고가 부족합니다.',
+  COUPON_UNAVAILABLE: '적용한 쿠폰을 더 이상 사용할 수 없습니다. 쿠폰을 다시 선택해 주세요.',
 };
 
 export default function CheckoutPage() {
@@ -39,7 +40,14 @@ export default function CheckoutPage() {
   const idemKey = useRef(newKey());
 
   const lines = state?.lines ?? [];
-  const preview = useQuery({ queryKey: ['order-preview', lines], queryFn: () => orderApi.preview(lines), enabled: lines.length > 0 });
+  // 선택한 쿠폰으로 금액을 다시 계산한다. 할인액은 서버 계산값만 쓴다 (BR-023)
+  const [couponId, setCouponId] = useState<number>();
+  const preview = useQuery({
+    queryKey: ['order-preview', lines, couponId],
+    queryFn: () => orderApi.preview(lines, couponId),
+    enabled: lines.length > 0,
+    placeholderData: keepPreviousData,
+  });
 
   const loadAddress = useMutation({
     mutationFn: authApi.myAddress,
@@ -48,7 +56,7 @@ export default function CheckoutPage() {
         setErrors((e) => ({ ...e, address1: '저장된 기본 배송지가 없습니다.' }));
         return;
       }
-      setForm((f) => ({ ...f, receiverName: a.recipient, receiverPhone: a.phone, zipcode: a.zipcode, address1: a.address1, address2: a.address2 }));
+      setForm((f) => ({ ...f, receiverName: onlyHangul(a.recipient), receiverPhone: formatPhone(a.phone), zipcode: a.zipcode, address1: a.address1, address2: a.address2 }));
       setErrors({});
     },
   });
@@ -69,6 +77,7 @@ export default function CheckoutPage() {
           zipcode: form.zipcode,
           address1: form.address1,
           address2: form.address2,
+          memberCouponId: preview.data?.memberCouponId,
         });
         no = order.orderNo;
         setOrderNo(no);
@@ -84,7 +93,14 @@ export default function CheckoutPage() {
       navigate(`/orders/${payment.orderNo}/complete`, { replace: true, state: { payment } });
     },
     onError: (e) => {
-      if (isApiError(e) && (e.code === 'CARD_DECLINED' || e.code === 'OUT_OF_STOCK')) {
+      if (isApiError(e) && (e.code === 'COUPON_UNAVAILABLE' || e.code === 'COUPON_MIN_ORDER' || e.code === 'COUPON_NOT_FOUND')) {
+        // 쿠폰 문제: 이 주문은 그대로 결제할 수 없으므로 쿠폰을 다시 골라 새 주문으로 진행한다
+        setOrderNo(undefined);
+        setCouponId(undefined);
+        idemKey.current = newKey();
+        qc.invalidateQueries({ queryKey: ['order-preview'] });
+        setFailure({ code: e.code, message: e.message });
+      } else if (isApiError(e) && (e.code === 'CARD_DECLINED' || e.code === 'OUT_OF_STOCK')) {
         setFailure({ code: e.code, message: e.message });
       } else if (isApiError(e) && e.errors?.length) {
         setErrors(Object.fromEntries(e.errors.map((x) => [x.field, x.reason])));
@@ -103,11 +119,20 @@ export default function CheckoutPage() {
       </div>
     );
 
-  const { items, itemsAmount, shippingFee, totalAmount } = preview.data;
+  const { items, itemsAmount, shippingFee, couponDiscount, totalAmount, coupons } = preview.data;
+  const usableCount = coupons.filter((c) => c.usable).length;
   const unavailable = items.filter((i) => !i.available);
   const locked = !!orderNo;
   const set = (k: keyof typeof form) => (e: ChangeEvent<HTMLInputElement>) => {
-    const v = k === 'cardNumber' ? e.target.value.replace(/\D/g, '').slice(0, 4) : e.target.value;
+    const raw = e.target.value;
+    const v =
+      k === 'cardNumber'
+        ? raw.replace(/\D/g, '').slice(0, 4)
+        : k === 'ordererPhone' || k === 'receiverPhone'
+          ? formatPhone(raw)
+          : k === 'receiverName'
+            ? onlyHangul(raw)
+            : raw;
     setForm((f) => ({ ...f, [k]: v }));
   };
 
@@ -115,7 +140,7 @@ export default function CheckoutPage() {
     const errs: Record<string, string> = {
       ordererName: validators.name(form.ordererName),
       ordererPhone: validators.phone(form.ordererPhone),
-      receiverName: validators.name(form.receiverName),
+      receiverName: validators.koreanName(form.receiverName),
       receiverPhone: validators.phone(form.receiverPhone),
       zipcode: /^\d{5}$/.test(form.zipcode) ? '' : '우편번호 5자리를 입력해 주세요.',
       address1: validators.required('주소')(form.address1),
@@ -175,7 +200,7 @@ export default function CheckoutPage() {
             </div>
             <div className="form-grid">
               <Field label="이름" value={form.ordererName} onChange={set('ordererName')} error={errors.ordererName} testId="checkout-orderer-name-input" disabled={locked} />
-              <Field label="연락처" placeholder="010-0000-0000" value={form.ordererPhone} onChange={set('ordererPhone')} error={errors.ordererPhone} testId="checkout-orderer-phone-input" disabled={locked} />
+              <Field label="연락처" placeholder="010-0000-0000" inputMode="numeric" maxLength={13} value={form.ordererPhone} onChange={set('ordererPhone')} error={errors.ordererPhone} testId="checkout-orderer-phone-input" disabled={locked} />
             </div>
           </section>
 
@@ -187,8 +212,8 @@ export default function CheckoutPage() {
               </button>
             </div>
             <div className="form-grid">
-              <Field label="받는 분" value={form.receiverName} onChange={set('receiverName')} error={errors.receiverName} testId="checkout-receiver-name-input" disabled={locked} />
-              <Field label="연락처" placeholder="010-0000-0000" value={form.receiverPhone} onChange={set('receiverPhone')} error={errors.receiverPhone} testId="checkout-receiver-phone-input" disabled={locked} />
+              <Field label="받는 분" placeholder="한글만 입력" maxLength={20} value={form.receiverName} onChange={set('receiverName')} error={errors.receiverName} testId="checkout-receiver-name-input" disabled={locked} />
+              <Field label="연락처" placeholder="010-0000-0000" inputMode="numeric" maxLength={13} value={form.receiverPhone} onChange={set('receiverPhone')} error={errors.receiverPhone} testId="checkout-receiver-phone-input" disabled={locked} />
               <Field label="우편번호" inputMode="numeric" maxLength={5} value={form.zipcode} onChange={set('zipcode')} error={errors.zipcode} testId="checkout-zipcode-input" disabled={locked} />
               <div />
               <div className="span-2">
@@ -198,6 +223,41 @@ export default function CheckoutPage() {
                 <Field label="상세 주소" value={form.address2} onChange={set('address2')} testId="checkout-address2-input" disabled={locked} />
               </div>
             </div>
+          </section>
+
+          <section className="form-section" aria-labelledby="sec-coupon">
+            <div className="form-section__head">
+              <h2 id="sec-coupon">쿠폰</h2>
+              <span className="muted" data-testid="checkout-coupon-count">
+                사용 가능 {usableCount}장 / 보유 {coupons.length}장
+              </span>
+            </div>
+            <label className="sr-only" htmlFor="checkout-coupon">
+              쿠폰 선택
+            </label>
+            <select
+              id="checkout-coupon"
+              className="input"
+              value={couponId ?? ''}
+              onChange={(e) => setCouponId(e.target.value ? Number(e.target.value) : undefined)}
+              disabled={locked || coupons.length === 0}
+              data-testid="checkout-coupon-select"
+            >
+              <option value="">{coupons.length ? '쿠폰을 선택하세요' : '보유한 쿠폰이 없습니다'}</option>
+              {coupons.map((c) => (
+                <option key={c.memberCouponId} value={c.memberCouponId} disabled={!c.usable}>
+                  {c.name} · {c.usable ? `-${won(c.discount)}` : `사용 불가: ${COUPON_REASON_LABEL[c.reason!]}`}
+                </option>
+              ))}
+            </select>
+            {couponId && (
+              <p className="muted" style={{ fontSize: 13, marginTop: 8 }} data-testid="checkout-coupon-info">
+                {(() => {
+                  const c = coupons.find((x) => x.memberCouponId === couponId);
+                  return c ? `${couponBenefit(c)} · ${couponCondition(c.minOrderAmount)} · ${formatDate(c.expiresAt)}까지` : '';
+                })()}
+              </p>
+            )}
           </section>
 
           <section className="form-section" aria-labelledby="sec-pay">
@@ -226,6 +286,12 @@ export default function CheckoutPage() {
               <dt>배송비</dt>
               <dd data-testid="checkout-shipping-fee">{shippingFee ? won(shippingFee) : '무료'}</dd>
             </div>
+            {couponDiscount > 0 && (
+              <div className="summary__row summary__discount">
+                <dt>쿠폰 할인</dt>
+                <dd data-testid="checkout-coupon-discount">-{won(couponDiscount)}</dd>
+              </div>
+            )}
             <div className="summary__row summary__total">
               <dt>최종 결제 금액</dt>
               <dd data-testid="checkout-total-amount">{won(totalAmount)}</dd>
