@@ -39,3 +39,8 @@ out/
 ### Local secrets ###
 application-local.yml
 .env.local
+
+### CI ###
+ci/node_modules/
+reports/
+.pw-browsers/

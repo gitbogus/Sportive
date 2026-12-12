@@ -1,0 +1,9 @@
+{
+  "name": "sportive-ci-tools",
+  "private": true,
+  "description": "CI 에서 쓰는 도구 (Postman 컬렉션 실행용 Newman)",
+  "devDependencies": {
+    "newman": "^6.2.1",
+    "newman-reporter-htmlextra": "^1.23.1"
+  }
+}
