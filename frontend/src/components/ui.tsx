@@ -112,12 +112,16 @@ export function Field({ label, error, hint, testId, ...input }: FieldProps) {
 
 export function Modal({ title, onClose, children, testId, wide }: { title: string; onClose: () => void; children: ReactNode; testId: string; wide?: boolean }) {
   const ref = useRef<HTMLDivElement>(null);
+  // onClose 는 부모가 렌더링할 때마다 새 함수일 수 있다. 의존성에 넣으면 입력할 때마다 효과가 다시 돌아
+  // 모달로 포커스를 빼앗아 textarea 에 글자가 입력되지 않는다 → 최신 onClose 는 ref 로 보관하고, 포커스는 열릴 때 한 번만
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onCloseRef.current();
     window.addEventListener('keydown', onKey);
     ref.current?.focus();
     return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
+  }, []);
   return (
     <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div className={`modal ${wide ? 'modal--wide' : ''}`} role="dialog" aria-modal="true" aria-label={title} data-testid={testId} tabIndex={-1} ref={ref}>
