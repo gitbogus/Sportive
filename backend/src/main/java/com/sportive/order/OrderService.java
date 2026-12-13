@@ -14,6 +14,7 @@ import com.sportive.order.OrderDtos.OrderDetailResponse;
 import com.sportive.order.OrderDtos.OrderDto;
 import com.sportive.order.OrderDtos.PaymentDto;
 import com.sportive.order.OrderDtos.PreviewResponse;
+import com.sportive.point.PointService;
 import com.sportive.product.ProductOption;
 import com.sportive.product.ProductOptionRepository;
 import com.sportive.security.AuthMember;
@@ -40,10 +41,12 @@ public class OrderService {
 	private final StockService stockService;
 	private final OrderMapper mapper;
 	private final CouponService couponService;
+	private final PointService pointService;
 	private final EntityManager em;
 
 	public OrderService(OrderRepository orderRepository, PaymentRepository paymentRepository, ProductOptionRepository optionRepository,
-			MemberRepository memberRepository, StockService stockService, OrderMapper mapper, CouponService couponService, EntityManager em) {
+			MemberRepository memberRepository, StockService stockService, OrderMapper mapper, CouponService couponService, PointService pointService,
+			EntityManager em) {
 		this.orderRepository = orderRepository;
 		this.paymentRepository = paymentRepository;
 		this.optionRepository = optionRepository;
@@ -51,6 +54,7 @@ public class OrderService {
 		this.stockService = stockService;
 		this.mapper = mapper;
 		this.couponService = couponService;
+		this.pointService = pointService;
 		this.em = em;
 	}
 
@@ -80,9 +84,10 @@ public class OrderService {
 	/**
 	 * 주문서 금액 미리보기 — 구매 가능한 품목만 금액에 포함한다.
 	 * memberCouponId 가 있으면 쓸 수 있을 때만 할인을 반영한다 (쓸 수 없으면 coupons[] 에 이유가 나온다).
+	 * pointToUse 는 100원 단위로 내리고 사용 한도(BR-015)까지만 반영한다 — 주문 생성 때는 한도를 넘으면 오류.
 	 */
 	@Transactional(readOnly = true)
-	public PreviewResponse preview(Long memberId, List<LineRequest> lines, Long memberCouponId) {
+	public PreviewResponse preview(Long memberId, List<LineRequest> lines, Long memberCouponId, Integer pointToUse) {
 		validateLines(lines);
 		Map<Long, ProductOption> options = options(lines);
 		List<CartLine> items = new java.util.ArrayList<>();
@@ -98,8 +103,15 @@ public class OrderService {
 		CouponOption applied = memberCouponId == null ? null
 				: coupons.stream().filter(c -> c.usable() && c.memberCouponId().equals(memberCouponId)).findFirst().orElse(null);
 		int discount = applied == null ? 0 : applied.discount();
-		return new PreviewResponse(items, itemsAmount, fee, discount, applied == null ? null : applied.memberCouponId(),
-				itemsAmount + fee - discount, coupons);
+		int payable = itemsAmount + fee - discount;
+		int balance = pointService.balance(memberId);
+		int maxUsable = itemsAmount == 0 ? 0 : PointService.maxUsable(balance, payable);
+		int requested = pointToUse == null || pointToUse < 0 ? 0 : pointToUse / PointService.USE_UNIT * PointService.USE_UNIT;
+		int pointUsed = Math.min(requested, maxUsable);
+		int toFree = itemsAmount == 0 ? Rules.FREE_SHIPPING_THRESHOLD : Math.max(0, Rules.FREE_SHIPPING_THRESHOLD - itemsAmount);
+		return new PreviewResponse(items, itemsAmount, fee, discount, applied == null ? null : applied.memberCouponId(), pointUsed,
+				payable - pointUsed, balance, maxUsable, PointService.purchaseEarn(itemsAmount, discount, pointUsed), Rules.FREE_SHIPPING_THRESHOLD,
+				toFree, coupons);
 	}
 
 	/** ORD-001: 주문 생성(ORDERED). 재고는 결제 시점에 차감한다 (BR-001). */
@@ -137,6 +149,7 @@ public class OrderService {
 			var applied = couponService.validateForOrder(memberId, req.memberCouponId(), order.getItemsAmount());
 			order.applyCoupon(req.memberCouponId(), applied.memberCoupon().getCoupon().getName(), applied.discount());
 		}
+		order.applyPoint(pointService.validateForOrder(memberId, req.pointToUse(), order.getTotalAmount()));
 		em.persist(order);
 		return mapper.toDto(order);
 	}
@@ -187,13 +200,15 @@ public class OrderService {
 			throw ApiException.conflict("INVALID_ORDER_STATUS", "배송 완료된 주문만 구매 확정할 수 있습니다.");
 		}
 		o.changeStatus(OrderStatus.CONFIRMED, me.loginId());
+		pointService.earnForPurchase(o, me.loginId()); // PNT-001 · BR-020
 		return mapper.toDto(o);
 	}
 
-	/** 환불: 재고 복원 + 쿠폰 복구(CPN-008) + 성공 결제를 취소 상태로 */
+	/** 환불: 재고 복원 + 쿠폰 복구(CPN-008) + 적립금 복구(PNT-007) + 성공 결제를 취소 상태로 */
 	void refund(Order o, String by) {
 		stockService.restore(o, by);
 		couponService.restoreForRefund(o);
+		pointService.restoreForRefund(o, by);
 		paymentRepository.findByOrderIdOrderByIdAsc(o.getId()).stream()
 				.filter(p -> p.getStatus() == Payment.Status.SUCCESS)
 				.forEach(p -> p.setStatus(Payment.Status.CANCELLED));

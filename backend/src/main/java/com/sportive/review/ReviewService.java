@@ -25,9 +25,11 @@ public class ReviewService {
 	private final OrderItemRepository orderItemRepository;
 	private final MemberRepository memberRepository;
 	private final ProductRepository productRepository;
+	private final com.sportive.point.PointService pointService;
 
 	public ReviewService(ReviewRepository reviewRepository, OrderItemRepository orderItemRepository, MemberRepository memberRepository,
-			ProductRepository productRepository) {
+			ProductRepository productRepository, com.sportive.point.PointService pointService) {
+		this.pointService = pointService;
 		this.reviewRepository = reviewRepository;
 		this.orderItemRepository = orderItemRepository;
 		this.memberRepository = memberRepository;
@@ -61,6 +63,7 @@ public class ReviewService {
 		validate(rating, content);
 		Member member = memberRepository.getReferenceById(memberId);
 		Review review = reviewRepository.save(new Review(item.getProductId(), orderItemId, member, rating, content.trim(), Instant.now()));
+		pointService.earnForReview(memberId, orderItemId, item.getOrder().getId(), item.getOrder().getMember().getLoginId()); // PNT-002
 		return ReviewDto.from(review, item.getProductName());
 	}
 

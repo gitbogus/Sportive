@@ -48,13 +48,17 @@ public class Order {
 
 	private int itemsAmount;
 	private int shippingFee;
-	/** 카드 결제 금액 = 상품 합계 + 배송비 - 쿠폰 할인 */
+	/** 카드 결제 금액 = 상품 합계 + 배송비 - 쿠폰 할인 - 적립금 사용 */
 	private int totalAmount;
 	/** 적용한 회원 쿠폰 (사용 처리는 결제 성공 시, BR-016) */
 	private Long memberCouponId;
 	/** 주문 당시 쿠폰 이름 스냅샷 */
 	private String couponName;
 	private int couponDiscount;
+	/** 사용한 적립금 (차감은 결제 성공 시, BR-016) */
+	private int pointUsed;
+	/** 구매 확정 시 적립한 금액 (PNT-001) */
+	private int pointEarned;
 	private String receiverName;
 	private String receiverPhone;
 	private String shippingAddress;
@@ -97,7 +101,7 @@ public class Order {
 	public void calculateAmounts() {
 		itemsAmount = items.stream().mapToInt(OrderItem::getLineAmount).sum();
 		shippingFee = Rules.shippingFee(itemsAmount);
-		totalAmount = itemsAmount + shippingFee - couponDiscount;
+		totalAmount = itemsAmount + shippingFee - couponDiscount - pointUsed;
 	}
 
 	/** 쿠폰 적용: 할인액은 서버가 쿠폰 조건으로 계산한 값 (BR-023) */
@@ -105,6 +109,12 @@ public class Order {
 		this.memberCouponId = memberCouponId;
 		this.couponName = couponName;
 		this.couponDiscount = discount;
+		calculateAmounts();
+	}
+
+	/** 적립금 사용: 금액은 서버가 한도(BR-015)를 검증한 값 */
+	public void applyPoint(int pointUsed) {
+		this.pointUsed = pointUsed;
 		calculateAmounts();
 	}
 

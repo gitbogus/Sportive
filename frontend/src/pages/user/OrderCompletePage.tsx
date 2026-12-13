@@ -43,6 +43,18 @@ export default function OrderCompletePage() {
               <dd data-testid="order-complete-coupon-discount">-{won(order.couponDiscount)}</dd>
             </div>
           )}
+          {order.pointUsed > 0 && (
+            <div className="summary__row summary__discount">
+              <dt>적립금 사용</dt>
+              <dd data-testid="order-complete-point-used">-{won(order.pointUsed)}</dd>
+            </div>
+          )}
+          {order.expectedPointEarn > 0 && (
+            <div className="summary__row">
+              <dt>적립 예정</dt>
+              <dd data-testid="order-complete-expected-earn">{won(order.expectedPointEarn)} (구매 확정 시)</dd>
+            </div>
+          )}
           <div className="summary__row">
             <dt>결제 일시</dt>
             <dd>{payment ? formatDateTime(payment.paidAt) : '-'}</dd>

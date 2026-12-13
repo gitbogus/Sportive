@@ -29,6 +29,7 @@ def test_tc_009_주문_데이터_생성_확인(page: Page, member: Member, admin
     detail.get_by_role("group", name="사이즈 선택").get_by_role("button", name="270").click()
     detail.get_by_role("button", name="바로 구매").click()
     expect(page.get_by_role("heading", name="주문서 작성", level=1)).to_be_visible()
+    page.get_by_test_id("checkout-coupon-select").select_option("")  # 자동 추천된 가입 쿠폰 해제
     order, payment = pay(page, receiver, "1111")
     order_no = order["orderNo"]
     expect(page).to_have_url(re.compile(rf"/orders/{order_no}/complete$"))

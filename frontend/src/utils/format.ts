@@ -56,3 +56,23 @@ export const MEMBER_COUPON_STATUS_LABEL: Record<MemberCouponStatus, string> = {
   USED: '사용 완료',
   EXPIRED: '기간 만료',
 };
+
+// ── 적립금 ──
+export const POINT_TYPE_LABEL: Record<string, string> = {
+  EARN: '적립',
+  USE: '사용',
+  RESTORE: '복구',
+  EXPIRE: '소멸',
+  REVOKE: '회수',
+};
+export const POINT_REASON_LABEL: Record<string, string> = {
+  SIGNUP: '가입 축하 적립',
+  PURCHASE: '구매 확정 적립',
+  REVIEW: '리뷰 작성 적립',
+  ADMIN: '관리자',
+  ORDER_USE: '주문 사용',
+  ORDER_REFUND: '주문 취소 복구',
+  EXPIRED: '유효기간 만료',
+};
+/** 적립금 금액: +1,000원 / -500원 */
+export const signedWon = (n: number) => `${n > 0 ? '+' : n < 0 ? '-' : ''}${Math.abs(n).toLocaleString('ko-KR')}원`;

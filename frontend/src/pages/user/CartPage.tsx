@@ -9,7 +9,8 @@ import { ProductImage } from '../../components/ProductCard';
 import { EmptyState, ErrorState, PageLoading, QuantityStepper } from '../../components/ui';
 import { errorMessage } from '../../api/client';
 import { won } from '../../utils/format';
-import { calcShippingFee, FREE_SHIPPING_THRESHOLD, MAX_CART_QTY } from '../../utils/rules';
+import { calcShippingFee, MAX_CART_QTY } from '../../utils/rules';
+import { FreeShippingProgress } from '../../components/FreeShippingProgress';
 
 export default function CartPage() {
   const { data: items, isLoading, isError, error, refetch } = useCart();
@@ -168,9 +169,7 @@ export default function CartPage() {
                 <dd data-testid="cart-total-amount">{won(itemsAmount + shippingFee)}</dd>
               </div>
             </dl>
-            {itemsAmount > 0 && itemsAmount < FREE_SHIPPING_THRESHOLD && (
-              <p className="summary__hint">{won(FREE_SHIPPING_THRESHOLD - itemsAmount)} 더 담으면 무료배송!</p>
-            )}
+            <FreeShippingProgress itemsAmount={itemsAmount} testIdPrefix="cart" />
             <button
               type="button"
               className="btn btn--primary btn--block"

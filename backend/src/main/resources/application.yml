@@ -37,6 +37,9 @@ sportive:
   seed:
     enabled: ${SEED_ENABLED:true}
     test-password: ${SEED_TEST_PASSWORD:Test1234!}
+  # 정해진 시각에 도는 배치 (적립금 소멸 등). 자동화 테스트 환경에서 끄려면 JOBS_ENABLED=false
+  jobs:
+    enabled: ${JOBS_ENABLED:true}
 
 logging:
   level:

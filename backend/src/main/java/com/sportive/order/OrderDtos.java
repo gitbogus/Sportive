@@ -21,7 +21,8 @@ public final class OrderDtos {
 
 	@JsonInclude(JsonInclude.Include.NON_NULL)
 	public record OrderDto(Long orderId, String orderNo, Long memberId, String memberLoginId, OrderStatus status, List<OrderItemDto> items,
-			int itemsAmount, int shippingFee, int couponDiscount, String couponName, Long memberCouponId, int totalAmount, String receiverName,
+			int itemsAmount, int shippingFee, int couponDiscount, String couponName, Long memberCouponId, int pointUsed, int pointEarned,
+			int expectedPointEarn, int totalAmount, String receiverName,
 			String receiverPhone, String shippingAddress, Instant orderedAt, String trackingNo, List<HistoryDto> history,
 			@JsonProperty("isTest") boolean isTest) {
 
@@ -30,7 +31,9 @@ public final class OrderDtos {
 					o.getItems().stream().map(i -> new OrderItemDto(i.getId(), i.getProductId(), i.getOptionId(), i.getProductName(),
 							i.getOptionName(), i.getUnitPrice(), i.getQuantity(), i.getLineAmount(), reviewedItemIds.contains(i.getId())))
 							.toList(),
-					o.getItemsAmount(), o.getShippingFee(), o.getCouponDiscount(), o.getCouponName(), o.getMemberCouponId(), o.getTotalAmount(),
+					o.getItemsAmount(), o.getShippingFee(), o.getCouponDiscount(), o.getCouponName(), o.getMemberCouponId(), o.getPointUsed(),
+					o.getPointEarned(), com.sportive.point.PointService.purchaseEarn(o.getItemsAmount(), o.getCouponDiscount(), o.getPointUsed()),
+					o.getTotalAmount(),
 					o.getReceiverName(), o.getReceiverPhone(),
 					o.getShippingAddress(), o.getOrderedAt(), o.getTrackingNo(),
 					o.getHistory().stream().map(h -> new HistoryDto(h.getFromStatus(), h.getToStatus(), h.getChangedBy(), h.getChangedAt()))
@@ -56,17 +59,19 @@ public final class OrderDtos {
 	public record LineRequest(Long optionId, Integer quantity) {
 	}
 
-	/** memberCouponId: 적용해 볼 회원 쿠폰 (없으면 쿠폰 없이 계산) */
-	public record PreviewRequest(List<LineRequest> lines, Long memberCouponId) {
+	/** memberCouponId: 적용해 볼 회원 쿠폰 (없으면 쿠폰 없이 계산), pointToUse: 사용해 볼 적립금 (한도를 넘으면 한도까지만 반영) */
+	public record PreviewRequest(List<LineRequest> lines, Long memberCouponId, Integer pointToUse) {
 	}
 
 	/** coupons: 내 쿠폰 중 기간 안의 미사용 쿠폰, 사용 가능 여부·예상 할인액 (CPN-006) */
-	public record PreviewResponse(List<CartLine> items, int itemsAmount, int shippingFee, int couponDiscount, Long memberCouponId, int totalAmount,
+	/** pointBalance · maxUsablePoint: 적립금 잔액과 이 주문에 쓸 수 있는 최대 금액 (BR-014 · 015), expectedPointEarn: 구매 확정 시 적립 예정 */
+	public record PreviewResponse(List<CartLine> items, int itemsAmount, int shippingFee, int couponDiscount, Long memberCouponId, int pointUsed,
+			int totalAmount, int pointBalance, int maxUsablePoint, int expectedPointEarn, int freeShippingThreshold, int amountToFreeShipping,
 			List<com.sportive.coupon.CouponDtos.CouponOption> coupons) {
 	}
 
 	public record CreateOrderRequest(List<LineRequest> lines, Boolean fromCart, String receiverName, String receiverPhone, String zipcode,
-			String address1, String address2, Long memberCouponId) {
+			String address1, String address2, Long memberCouponId, Integer pointToUse) {
 	}
 
 	public record PayRequest(String orderNo, String cardNumber) {

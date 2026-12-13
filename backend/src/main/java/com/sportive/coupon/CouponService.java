@@ -247,7 +247,10 @@ public class CouponService {
 
 	// ───────────────────────── 주문·결제 연동 ─────────────────────────
 
-	/** CPN-006: 주문서 쿠폰 목록 — 기간 만료·사용 완료는 빼고, 쓸 수 있는 쿠폰부터 할인액 큰 순 */
+	/**
+	 * CPN-006: 주문서 쿠폰 목록 — 기간 만료·사용 완료는 빼고, 쓸 수 있는 쿠폰부터 할인액 큰 순, 같으면 만료가 빠른 순.
+	 * 첫 번째 쿠폰이 쓸 수 있으면 주문서가 자동으로 고르는 추천 쿠폰이다 (UX-004).
+	 */
 	@Transactional(readOnly = true)
 	public List<CouponOption> options(Long memberId, int itemsAmount) {
 		Instant now = Instant.now();
@@ -259,7 +262,8 @@ public class CouponService {
 					return new CouponOption(mc.getId(), c.getName(), c.getDiscountType(), c.getDiscountValue(), c.getMaxDiscount(),
 							c.getMinOrderAmount(), mc.getExpiresAt(), reason == null ? c.discountFor(itemsAmount) : 0, reason == null, reason);
 				})
-				.sorted(Comparator.comparing(CouponOption::usable).reversed().thenComparing(Comparator.comparingInt(CouponOption::discount).reversed()))
+				.sorted(Comparator.comparing(CouponOption::usable).reversed().thenComparing(Comparator.comparingInt(CouponOption::discount).reversed())
+						.thenComparing(CouponOption::expiresAt).thenComparing(CouponOption::memberCouponId))
 				.toList();
 	}
 

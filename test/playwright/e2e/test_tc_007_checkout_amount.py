@@ -45,6 +45,8 @@ def test_tc_007_주문서_금액_배송비(page: Page, member: Member, make_prod
     assert (preview["itemsAmount"], preview["shippingFee"], preview["totalAmount"]) == (items_amount, fee, total)
 
     expect(page.get_by_role("heading", name="주문서 작성", level=1)).to_be_visible()
+    # 가입 쿠폰이 자동 추천(UX-004)되므로 '쿠폰 사용 안 함'으로 바꿔 쿠폰 없는 금액을 확인한다
+    page.get_by_test_id("checkout-coupon-select").select_option("")
     checkout_items = page.get_by_test_id("checkout-item")
     expect(checkout_items).to_have_count(len(lines))
     for size, qty in lines:

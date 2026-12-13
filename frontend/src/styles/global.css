@@ -2899,3 +2899,103 @@ h3 {
   border-radius: var(--radius);
   padding: 0 12px;
 }
+
+/* ── UX-003 무료 배송까지 남은 금액 ── */
+.free-ship {
+  margin-top: 14px;
+}
+.free-ship__text {
+  margin: 0 0 6px;
+  font-size: 13px;
+}
+.free-ship--done .free-ship__text {
+  color: var(--success, #30a46c);
+  font-weight: 700;
+}
+.free-ship__bar {
+  height: 6px;
+  border-radius: 999px;
+  background: var(--gray-200, #e5e5e5);
+  overflow: hidden;
+}
+.free-ship__bar > span {
+  display: block;
+  height: 100%;
+  background: #111;
+  border-radius: inherit;
+  transition: width 0.3s ease;
+}
+.free-ship--done .free-ship__bar > span {
+  background: #c6f432;
+}
+
+/* ── UX-004 쿠폰 추천 · 적립금 사용 ── */
+.coupon-recommended {
+  margin: 8px 0 0;
+  font-size: 13px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.point-use {
+  display: flex;
+  gap: 8px;
+  align-items: stretch;
+  max-width: 420px;
+}
+.point-use .input {
+  flex: 1;
+}
+.point-plus {
+  color: var(--success, #30a46c);
+  font-weight: 700;
+}
+.point-minus {
+  color: var(--gray-700, #444);
+}
+.point-type {
+  font-size: 12px;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--gray-100, #f2f2f2);
+  white-space: nowrap;
+}
+.point-type--earn,
+.point-type--restore {
+  background: #eefbd0;
+}
+.point-type--expire,
+.point-type--revoke {
+  background: #fde8e8;
+}
+.point-summary {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 12px;
+  margin-bottom: 20px;
+}
+.point-summary__card {
+  border: 1px solid var(--gray-200, #e5e5e5);
+  border-radius: var(--radius, 8px);
+  padding: 16px;
+}
+.point-summary__card p {
+  margin: 0;
+  font-size: 13px;
+  color: var(--gray-600, #666);
+}
+.point-summary__card strong {
+  display: block;
+  margin-top: 4px;
+  font-size: 22px;
+}
+.point-rules {
+  font-size: 13px;
+  color: var(--gray-600, #666);
+  margin: 0 0 16px;
+  padding-left: 18px;
+}
+
+.point-adjust { margin-top: 16px; padding: 16px; border: 1px solid var(--line, #e5e5e5); border-radius: 8px; display: grid; gap: 12px; }
+.point-adjust .btn { justify-self: start; }

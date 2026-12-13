@@ -3,6 +3,7 @@ import { type ChangeEvent, type FormEvent, useEffect, useRef, useState } from 'r
 import { Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { authApi, orderApi } from '../../api';
+import { FreeShippingProgress } from '../../components/FreeShippingProgress';
 import { qk } from '../../hooks/queries';
 import { useAuth } from '../../hooks/useAuth';
 import { ProductImage } from '../../components/ProductCard';
@@ -23,7 +24,11 @@ const FAIL_TEXT: Record<string, string> = {
   CARD_DECLINED: '카드 승인이 거절되었습니다.',
   OUT_OF_STOCK: '결제 시점에 재고가 부족합니다.',
   COUPON_UNAVAILABLE: '적용한 쿠폰을 더 이상 사용할 수 없습니다. 쿠폰을 다시 선택해 주세요.',
+  POINT_INSUFFICIENT: '보유 적립금이 부족합니다. 적립금 사용 금액을 다시 입력해 주세요.',
 };
+
+/** 주문을 새로 만들어야 하는 오류 (쿠폰 · 적립금 문제) */
+const RESELECT_CODES = ['COUPON_UNAVAILABLE', 'COUPON_MIN_ORDER', 'COUPON_NOT_FOUND', 'POINT_INSUFFICIENT', 'POINT_EXCEEDS_LIMIT', 'POINT_INVALID_UNIT'];
 
 export default function CheckoutPage() {
   const location = useLocation();
@@ -40,14 +45,41 @@ export default function CheckoutPage() {
   const idemKey = useRef(newKey());
 
   const lines = state?.lines ?? [];
-  // 선택한 쿠폰으로 금액을 다시 계산한다. 할인액은 서버 계산값만 쓴다 (BR-023)
-  const [couponId, setCouponId] = useState<number>();
+  // 선택한 쿠폰 · 적립금으로 금액을 다시 계산한다. 할인액 · 사용 한도는 서버 계산값만 쓴다 (BR-023, BR-015)
+  // 'auto': 아직 고르지 않음 → 할인액이 가장 큰 쿠폰을 자동으로 고른다 (UX-004), null: 쿠폰 사용 안 함
+  const [couponChoice, setCouponChoice] = useState<number | null | 'auto'>('auto');
+  const [recommendedId, setRecommendedId] = useState<number>();
+  const couponId = typeof couponChoice === 'number' ? couponChoice : undefined;
+  const [pointToUse, setPointToUse] = useState(0);
+  const [pointText, setPointText] = useState('');
   const preview = useQuery({
-    queryKey: ['order-preview', lines, couponId],
-    queryFn: () => orderApi.preview(lines, couponId),
+    queryKey: ['order-preview', lines, couponId, pointToUse],
+    queryFn: () => orderApi.preview(lines, couponId, pointToUse || undefined),
     enabled: lines.length > 0,
     placeholderData: keepPreviousData,
   });
+  const previewData = preview.data;
+
+  // UX-004: 처음 열 때 쓸 수 있는 쿠폰 중 할인액이 가장 큰 쿠폰 (서버가 할인액 큰 순 · 만료 빠른 순으로 준다)
+  useEffect(() => {
+    if (couponChoice !== 'auto' || !previewData) return;
+    const best = previewData.coupons[0];
+    if (best?.usable && best.discount > 0) {
+      setRecommendedId(best.memberCouponId);
+      setCouponChoice(best.memberCouponId);
+    } else {
+      setCouponChoice(null);
+    }
+  }, [couponChoice, previewData]);
+
+  // 서버가 한도에 맞춰 줄인 적립금을 입력란에 반영한다 (쿠폰을 바꿔 한도가 줄어든 경우 포함)
+  const appliedPoint = previewData?.pointUsed ?? 0;
+  useEffect(() => {
+    if (preview.isPlaceholderData) return;
+    setPointText(appliedPoint ? String(appliedPoint) : '');
+    if (appliedPoint !== pointToUse) setPointToUse(appliedPoint);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [appliedPoint, preview.isPlaceholderData]);
 
   const loadAddress = useMutation({
     mutationFn: authApi.myAddress,
@@ -78,6 +110,7 @@ export default function CheckoutPage() {
           address1: form.address1,
           address2: form.address2,
           memberCouponId: preview.data?.memberCouponId,
+          pointToUse: preview.data?.pointUsed || undefined,
         });
         no = order.orderNo;
         setOrderNo(no);
@@ -93,12 +126,14 @@ export default function CheckoutPage() {
       navigate(`/orders/${payment.orderNo}/complete`, { replace: true, state: { payment } });
     },
     onError: (e) => {
-      if (isApiError(e) && (e.code === 'COUPON_UNAVAILABLE' || e.code === 'COUPON_MIN_ORDER' || e.code === 'COUPON_NOT_FOUND')) {
-        // 쿠폰 문제: 이 주문은 그대로 결제할 수 없으므로 쿠폰을 다시 골라 새 주문으로 진행한다
+      if (isApiError(e) && RESELECT_CODES.includes(e.code)) {
+        // 쿠폰 · 적립금 문제: 이 주문은 그대로 결제할 수 없으므로 다시 골라 새 주문으로 진행한다
         setOrderNo(undefined);
-        setCouponId(undefined);
+        if (e.code.startsWith('COUPON')) setCouponChoice(null);
+        else setPointToUse(0);
         idemKey.current = newKey();
         qc.invalidateQueries({ queryKey: ['order-preview'] });
+        qc.invalidateQueries({ queryKey: ['points'] });
         setFailure({ code: e.code, message: e.message });
       } else if (isApiError(e) && (e.code === 'CARD_DECLINED' || e.code === 'OUT_OF_STOCK')) {
         setFailure({ code: e.code, message: e.message });
@@ -119,7 +154,15 @@ export default function CheckoutPage() {
       </div>
     );
 
-  const { items, itemsAmount, shippingFee, couponDiscount, totalAmount, coupons } = preview.data;
+  const { items, itemsAmount, shippingFee, couponDiscount, totalAmount, coupons, pointUsed, pointBalance, maxUsablePoint, expectedPointEarn } =
+    preview.data;
+  const pointUsable = maxUsablePoint > 0;
+  const applyPoint = (raw: string | number) => {
+    const n = Math.max(0, Math.floor(Number(String(raw).replace(/\D/g, '') || 0) / 100) * 100);
+    const v = Math.min(n, maxUsablePoint);
+    setPointText(v ? String(v) : '');
+    setPointToUse(v);
+  };
   const usableCount = coupons.filter((c) => c.usable).length;
   const unavailable = items.filter((i) => !i.available);
   const locked = !!orderNo;
@@ -239,17 +282,22 @@ export default function CheckoutPage() {
               id="checkout-coupon"
               className="input"
               value={couponId ?? ''}
-              onChange={(e) => setCouponId(e.target.value ? Number(e.target.value) : undefined)}
+              onChange={(e) => setCouponChoice(e.target.value ? Number(e.target.value) : null)}
               disabled={locked || coupons.length === 0}
               data-testid="checkout-coupon-select"
             >
-              <option value="">{coupons.length ? '쿠폰을 선택하세요' : '보유한 쿠폰이 없습니다'}</option>
+              <option value="">{coupons.length ? '쿠폰 사용 안 함' : '보유한 쿠폰이 없습니다'}</option>
               {coupons.map((c) => (
                 <option key={c.memberCouponId} value={c.memberCouponId} disabled={!c.usable}>
                   {c.name} · {c.usable ? `-${won(c.discount)}` : `사용 불가: ${COUPON_REASON_LABEL[c.reason!]}`}
                 </option>
               ))}
             </select>
+            {couponId !== undefined && couponId === recommendedId && (
+              <p className="coupon-recommended" data-testid="checkout-coupon-recommended">
+                <span className="badge badge--lime">추천</span> 할인이 가장 큰 쿠폰을 자동으로 적용했어요.
+              </p>
+            )}
             {couponId && (
               <p className="muted" style={{ fontSize: 13, marginTop: 8 }} data-testid="checkout-coupon-info">
                 {(() => {
@@ -258,6 +306,53 @@ export default function CheckoutPage() {
                 })()}
               </p>
             )}
+          </section>
+
+          <section className="form-section" aria-labelledby="sec-point">
+            <div className="form-section__head">
+              <h2 id="sec-point">적립금</h2>
+              <span className="muted" data-testid="checkout-point-balance">
+                보유 {won(pointBalance)}
+              </span>
+            </div>
+            <div className="point-use">
+              <label className="sr-only" htmlFor="checkout-point">
+                사용할 적립금
+              </label>
+              <input
+                id="checkout-point"
+                className="input"
+                inputMode="numeric"
+                placeholder={pointUsable ? `최대 ${won(maxUsablePoint)}` : '사용할 수 없음'}
+                value={pointText}
+                onChange={(e) => setPointText(e.target.value.replace(/\D/g, '').slice(0, 9))}
+                onBlur={(e) => applyPoint(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    applyPoint(e.currentTarget.value);
+                  }
+                }}
+                disabled={locked || !pointUsable}
+                data-testid="checkout-point-input"
+              />
+              <button
+                type="button"
+                className="btn btn--secondary btn--sm"
+                onClick={() => applyPoint(pointUsed === maxUsablePoint ? 0 : maxUsablePoint)}
+                disabled={locked || !pointUsable}
+                data-testid="checkout-point-all-btn"
+              >
+                {pointUsable && pointUsed === maxUsablePoint ? '사용 취소' : '전액 사용'}
+              </button>
+            </div>
+            <p className="muted" style={{ fontSize: 13, marginTop: 8 }} data-testid="checkout-point-guide">
+              {pointBalance < 1000
+                ? '적립금은 1,000원 이상 보유하면 100원 단위로 사용할 수 있어요.'
+                : pointUsable
+                  ? `100원 단위 · 이 주문에 최대 ${won(maxUsablePoint)} 사용 가능 (카드 결제 최소 1,000원)`
+                  : '카드 결제 금액이 1,000원 이상 남아야 해서 이 주문에는 사용할 수 없어요.'}
+            </p>
           </section>
 
           <section className="form-section" aria-labelledby="sec-pay">
@@ -292,11 +387,23 @@ export default function CheckoutPage() {
                 <dd data-testid="checkout-coupon-discount">-{won(couponDiscount)}</dd>
               </div>
             )}
+            {pointUsed > 0 && (
+              <div className="summary__row summary__discount">
+                <dt>적립금 사용</dt>
+                <dd data-testid="checkout-point-discount">-{won(pointUsed)}</dd>
+              </div>
+            )}
             <div className="summary__row summary__total">
               <dt>최종 결제 금액</dt>
               <dd data-testid="checkout-total-amount">{won(totalAmount)}</dd>
             </div>
           </dl>
+          {expectedPointEarn > 0 && (
+            <p className="summary__hint" data-testid="checkout-expected-earn">
+              구매 확정 시 <strong>{won(expectedPointEarn)}</strong> 적립 예정
+            </p>
+          )}
+          <FreeShippingProgress itemsAmount={itemsAmount} testIdPrefix="checkout" />
 
           {orderNo && (
             <p className="summary__hint" data-testid="checkout-order-no">

@@ -21,10 +21,12 @@ public class AuthService {
 	private final PasswordEncoder passwordEncoder;
 	private final JwtProvider jwtProvider;
 	private final com.sportive.coupon.CouponService couponService;
+	private final com.sportive.point.PointService pointService;
 
 	public AuthService(MemberRepository memberRepository, PasswordEncoder passwordEncoder, JwtProvider jwtProvider,
-			com.sportive.coupon.CouponService couponService) {
+			com.sportive.coupon.CouponService couponService, com.sportive.point.PointService pointService) {
 		this.couponService = couponService;
+		this.pointService = pointService;
 		this.memberRepository = memberRepository;
 		this.passwordEncoder = passwordEncoder;
 		this.jwtProvider = jwtProvider;
@@ -89,6 +91,7 @@ public class AuthService {
 		Member m = memberRepository.save(new Member(req.loginId(), passwordEncoder.encode(req.password()), req.name().trim(), email, req.phone(),
 				Member.Role.USER));
 		couponService.issueSignupCoupons(m); // CPN-004 가입 축하 쿠폰
+		pointService.earnForSignup(m.getId(), m.getLoginId()); // PNT-003 가입 적립
 		return MemberDto.from(m);
 	}
 }

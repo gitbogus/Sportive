@@ -10,6 +10,8 @@ import type {
   CouponIssueType,
   MemberCoupon,
   MemberCouponStatus,
+  PointHistory,
+  PointSummary,
   Inquiry,
   InquiryType,
   InventoryHistory,
@@ -90,6 +92,7 @@ export interface CreateOrderInput {
   address1: string;
   address2: string;
   memberCouponId?: number;
+  pointToUse?: number;
 }
 export interface OrderPreview {
   items: CartItem[];
@@ -98,13 +101,22 @@ export interface OrderPreview {
   couponDiscount: number;
   /** 실제로 할인에 반영된 쿠폰 (쓸 수 없는 쿠폰을 보냈으면 없음) */
   memberCouponId?: number;
+  /** 실제로 반영된 적립금 (100원 단위, 한도까지) */
+  pointUsed: number;
   totalAmount: number;
+  pointBalance: number;
+  maxUsablePoint: number;
+  expectedPointEarn: number;
+  freeShippingThreshold: number;
+  /** 무료 배송까지 남은 상품 금액 (0이면 무료 배송) */
+  amountToFreeShipping: number;
   coupons: CouponOption[];
 }
 export type OrderDetailResponse = { order: Order; payment: Payment | null };
 
 export const orderApi = {
-  preview: (lines: OrderLineRequest[], memberCouponId?: number) => data(http.post<OrderPreview>('/orders/preview', { lines, memberCouponId })),
+  preview: (lines: OrderLineRequest[], memberCouponId?: number, pointToUse?: number) =>
+    data(http.post<OrderPreview>('/orders/preview', { lines, memberCouponId, pointToUse })),
   create: (input: CreateOrderInput) => data(http.post<Order>('/orders', input)),
   list: (params: { status?: OrderStatus; months?: number }) => data(http.get<Order[]>('/orders', { params })),
   detail: (orderNo: string) => data(http.get<OrderDetailResponse>(`/orders/${orderNo}`)),
@@ -119,6 +131,12 @@ export const orderApi = {
 export const couponApi = {
   mine: (status?: MemberCouponStatus) => data(http.get<MemberCoupon[]>('/coupons/me', { params: { status } })),
   claim: (code: string) => data(http.post<MemberCoupon>('/coupons/claim', { code })),
+};
+
+// ── 적립금 ──
+export const pointApi = {
+  mine: () => data(http.get<PointSummary>('/points/me')),
+  history: (page = 0) => data(http.get<Page<PointHistory>>('/points/me/history', { params: { page, size: 10 } })),
 };
 
 // ── 리뷰 ──
@@ -238,6 +256,11 @@ export const adminApi = {
   changeOrderStatus: (orderNo: string, status: OrderStatus) => data(http.patch<Order>(`/admin/orders/${orderNo}/status`, { status })),
   members: (q: AdminMemberQuery) => data(http.get<Page<AdminMemberRow>>('/admin/members', { params: q })),
   setMemberStatus: (id: number, status: MemberStatus) => data(http.patch<void>(`/admin/members/${id}/status`, { status })),
+  memberPoints: (id: number) => data(http.get<PointSummary>(`/admin/members/${id}/points`)),
+  memberPointHistory: (id: number, page = 0) =>
+    data(http.get<Page<PointHistory>>(`/admin/members/${id}/points/history`, { params: { page, size: 10 } })),
+  adjustMemberPoints: (id: number, amount: number, memo: string) =>
+    data(http.post<PointSummary>(`/admin/members/${id}/points`, { amount, memo })),
   sales: (from: string, to: string) => data(http.get<SalesData>('/admin/sales', { params: { from, to } })),
   inquiries: (type?: InquiryType) => data(http.get<Inquiry[]>('/admin/inquiries', { params: { type } })),
   answerInquiry: (id: number, answer: string) => data(http.patch<void>(`/admin/inquiries/${id}/answer`, { answer })),

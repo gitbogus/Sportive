@@ -24,6 +24,7 @@ def test_tc_008_가상_결제_성공(page: Page, member: Member, make_product) -
     expect(page.get_by_test_id("header-cart-count")).to_have_text("1")
     page.get_by_role("button", name="1개 상품 주문하기").click()
     expect(page.get_by_role("heading", name="주문서 작성", level=1)).to_be_visible()
+    page.get_by_test_id("checkout-coupon-select").select_option("")  # 자동 추천된 가입 쿠폰 해제
     expect(page.get_by_test_id("checkout-total-amount")).to_have_text(won(total))
 
     # 테스트 카드 안내가 보인다

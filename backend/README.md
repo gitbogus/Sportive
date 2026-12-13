@@ -55,7 +55,7 @@ psql -U postgres -c "DROP DATABASE sportive;" -c "CREATE DATABASE sportive ENCOD
 
 ## API 테스트 (Postman)
 
-[`../postman/Sportive.postman_collection.json`](../postman/Sportive.postman_collection.json) — 요청 107개, 검사 261개.
+[`../postman/Sportive.postman_collection.json`](../postman/Sportive.postman_collection.json) — 요청 139개, 검사 335개.
 
 1. Postman 데스크톱 앱에서 **Import** 로 위 파일을 연다 (localhost 를 부르므로 웹 Postman 은 Desktop Agent 가 필요하다).
 2. 백엔드를 실행한 상태에서 `Sportive` 컬렉션을 **Run** 한다. 순서를 바꾸지 말 것 — 앞 요청이 저장한 토큰·주문번호·결제 ID 를 뒤 요청이 쓴다.
@@ -69,7 +69,8 @@ psql -U postgres -c "DROP DATABASE sportive;" -c "CREATE DATABASE sportive ENCOD
 | 5. 리뷰·문의 | 리뷰 길이 검증, 작성, 중복 409, 구매 확정 전 409, 공개 목록 마스킹, 1:1 문의 |
 | 6~7. 관리자 | 대시보드, 상품·재고·주문·회원·매출·문의·공지·리뷰 관리, 잘못된 상태 전이 409 |
 | 8. 쿠폰 | 쿠폰 생성 검증, 지급·중복 지급, 코드 등록(없는 코드·중복·수량 소진), 주문서 적용(최소 주문 금액·최대 할인), 남의 쿠폰 404, 할인액 서버 계산, 결제 시 사용·재사용 409, 같은 쿠폰 주문 2개 중 늦게 결제한 쪽 실패(BR-017), 환불 시 복구, 중지 |
-| 9. 정리 | 테스트 리뷰 삭제 |
+| 9. 적립금 | 조회, 관리자 지급·회수(사유 필수·권한), 미리보기 100원 단위 내림·한도, 주문 생성 검증(100원 단위·카드 결제 1,000원 이상·잔액 부족), 주문 생성 시 미차감 → 결제 시 차감(BR-016), 결제 전 잔액이 줄면 결제 실패(BR-017), 환불 시 복구(BR-019), 구매 확정 1% 적립·중복 적립 없음(BR-020) |
+| 10. 정리 | 테스트 리뷰 삭제 |
 
 여러 번 실행해도 된다: 만든 주문은 취소·환불되어 재고가 원래대로 돌아오고, 리뷰는 마지막에 지운다. 실행할 때마다 환불 완료 주문 2건과 1:1 문의 1건이 남는다.
 주의: 관리자 재고 조정(`PATCH /admin/inventory/{optionId}`)의 `quantity` 는 변경량이 아니라 **바꿀 재고 값**이다.

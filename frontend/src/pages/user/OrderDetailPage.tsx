@@ -22,6 +22,7 @@ export default function OrderDetailPage() {
   const refresh = () => {
     qc.invalidateQueries({ queryKey: qk.order(orderNo) });
     qc.invalidateQueries({ queryKey: qk.orders });
+    qc.invalidateQueries({ queryKey: ['points'] }); // 구매 확정 적립 · 취소 복구
   };
   const cancel = useMutation({
     mutationFn: () => orderApi.cancel(orderNo),
@@ -34,9 +35,9 @@ export default function OrderDetailPage() {
   });
   const confirm = useMutation({
     mutationFn: () => orderApi.confirm(orderNo),
-    onSuccess: () => {
+    onSuccess: (o) => {
       refresh();
-      toast('구매가 확정되었습니다. 리뷰를 작성할 수 있어요.');
+      toast(o.pointEarned > 0 ? `구매가 확정되어 적립금 ${won(o.pointEarned)}이 적립되었습니다.` : '구매가 확정되었습니다. 리뷰를 작성할 수 있어요.');
     },
     onError: (e) => toast(errorMessage(e), 'error'),
   });
@@ -48,7 +49,7 @@ export default function OrderDetailPage() {
       qc.invalidateQueries({ queryKey: qk.product(r.productId) });
       qc.invalidateQueries({ queryKey: ['my-reviews'] });
       setReviewTarget(undefined);
-      toast('리뷰가 등록되었습니다.');
+      toast('리뷰가 등록되었습니다. 적립금 500원이 적립되었어요.');
     },
   });
 
@@ -180,6 +181,12 @@ export default function OrderDetailPage() {
                 <dd data-testid="order-detail-coupon-discount">-{won(order.couponDiscount)}</dd>
               </div>
             )}
+            {order.pointUsed > 0 && (
+              <div className="summary__row summary__discount">
+                <dt>적립금 사용</dt>
+                <dd data-testid="order-detail-point-used">-{won(order.pointUsed)}</dd>
+              </div>
+            )}
             <div className="summary__row summary__total">
               <dt>결제 금액</dt>
               <dd data-testid="order-detail-total">{won(order.totalAmount)}</dd>
@@ -191,6 +198,20 @@ export default function OrderDetailPage() {
                   테스트 카드 ({payment.cardLast4}) · {payment.status === 'SUCCESS' ? '승인' : payment.status === 'CANCELLED' ? '취소' : '실패'}
                 </dd>
               </div>
+            )}
+            {order.status === 'CONFIRMED' && order.pointEarned > 0 ? (
+              <div className="summary__row">
+                <dt>구매 적립</dt>
+                <dd data-testid="order-detail-point-earned">{won(order.pointEarned)} 적립 완료</dd>
+              </div>
+            ) : (
+              ['PAID', 'PREPARING', 'SHIPPING', 'DELIVERED'].includes(order.status) &&
+              order.expectedPointEarn > 0 && (
+                <div className="summary__row">
+                  <dt>적립 예정</dt>
+                  <dd data-testid="order-detail-expected-earn">{won(order.expectedPointEarn)} (구매 확정 시)</dd>
+                </div>
+              )
             )}
           </dl>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 20 }}>

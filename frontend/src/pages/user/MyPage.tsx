@@ -1,22 +1,24 @@
-// U-006 마이페이지 — 주문 내역 · 쿠폰함 · 리뷰 관리 · 회원정보
+// U-006 마이페이지 — 주문 내역 · 쿠폰함 · 적립금 · 리뷰 관리 · 회원정보
 import { type FormEvent, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { authApi, couponApi, type MyReview, orderApi, reviewApi } from '../../api';
+import { authApi, couponApi, type MyReview, orderApi, pointApi, reviewApi } from '../../api';
 import { qk } from '../../hooks/queries';
 import { useAuth } from '../../hooks/useAuth';
 import { useToast } from '../../hooks/useToast';
-import { EmptyState, ErrorState, Field, PageLoading, Stars, StatusBadge } from '../../components/ui';
+import { EmptyState, ErrorState, Field, PageLoading, Pagination, Stars, StatusBadge } from '../../components/ui';
+import { PointHistoryTable } from '../../components/PointHistoryTable';
 import { ReviewModal } from '../../components/ReviewModal';
 import { errorMessage, isApiError } from '../../api/client';
 import { couponBenefit, couponCondition, formatDate, MEMBER_COUPON_STATUS_LABEL, ORDER_STATUS_LABEL, won } from '../../utils/format';
 import { validators } from '../../utils/rules';
 import type { MemberCouponStatus, OrderStatus } from '../../types';
 
-type Tab = 'orders' | 'coupons' | 'reviews' | 'profile';
+type Tab = 'orders' | 'coupons' | 'points' | 'reviews' | 'profile';
 const TABS: { key: Tab; label: string }[] = [
   { key: 'orders', label: '주문 내역' },
   { key: 'coupons', label: '쿠폰함' },
+  { key: 'points', label: '적립금' },
   { key: 'reviews', label: '리뷰 관리' },
   { key: 'profile', label: '회원정보' },
 ];
@@ -187,6 +189,47 @@ function CouponsPanel() {
           </article>
         ))}
       </div>
+    </section>
+  );
+}
+
+// PNT-009 내 적립금: 잔액, 30일 이내 소멸 예정, 적립 · 사용 · 복구 · 소멸 내역
+function PointsPanel() {
+  const [page, setPage] = useState(0);
+  const summary = useQuery({ queryKey: ['points', 'me'], queryFn: pointApi.mine });
+  const history = useQuery({ queryKey: ['points', 'history', page], queryFn: () => pointApi.history(page) });
+  if (summary.isLoading) return <PageLoading />;
+  if (summary.isError || !summary.data) return <ErrorState message={errorMessage(summary.error)} onRetry={() => summary.refetch()} />;
+  const s = summary.data;
+  return (
+    <section aria-labelledby="points-title">
+      <h2 id="points-title" className="panel-title">
+        적립금
+      </h2>
+      <div className="point-summary">
+        <div className="point-summary__card">
+          <p>사용 가능 적립금</p>
+          <strong data-testid="mypage-point-balance">{won(s.balance)}</strong>
+        </div>
+        <div className="point-summary__card">
+          <p>30일 이내 소멸 예정</p>
+          <strong data-testid="mypage-point-expiring">{won(s.expiringSoon)}</strong>
+        </div>
+      </div>
+      <ul className="point-rules">
+        <li>구매 확정 시 결제 상품 금액(쿠폰 · 적립금 사용분 제외)의 1%, 리뷰 작성 시 500원이 적립됩니다.</li>
+        <li>{won(s.minUsableBalance)} 이상 보유하면 주문서에서 {won(s.useUnit)} 단위로 사용할 수 있습니다.</li>
+        <li>적립금은 적립일로부터 1년간 사용할 수 있고, 먼저 만료되는 적립금부터 사용됩니다.</li>
+      </ul>
+      {history.isLoading && <PageLoading />}
+      {history.isError && <ErrorState message={errorMessage(history.error)} onRetry={() => history.refetch()} />}
+      {history.data && history.data.content.length === 0 && <EmptyState testId="mypage-points-empty" title="적립금 내역이 없습니다" />}
+      {history.data && history.data.content.length > 0 && (
+        <>
+          <PointHistoryTable rows={history.data.content} linkOrders testId="mypage-point-history" />
+          <Pagination page={history.data.page.number} totalPages={history.data.page.totalPages} onChange={setPage} testId="mypage-point-pagination" />
+        </>
+      )}
     </section>
   );
 }
@@ -459,6 +502,7 @@ export default function MyPage() {
         <div>
           {tab === 'orders' && <OrdersPanel />}
           {tab === 'coupons' && <CouponsPanel />}
+          {tab === 'points' && <PointsPanel />}
           {tab === 'reviews' && <ReviewsPanel />}
           {tab === 'profile' && <ProfilePanel />}
         </div>

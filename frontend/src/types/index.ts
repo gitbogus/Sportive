@@ -152,10 +152,16 @@ export interface Order {
   items: OrderItem[];
   itemsAmount: number;
   shippingFee: number;
-  /** 쿠폰 할인액 (없으면 0). totalAmount = itemsAmount + shippingFee - couponDiscount */
+  /** 쿠폰 할인액 (없으면 0). totalAmount = itemsAmount + shippingFee - couponDiscount - pointUsed */
   couponDiscount: number;
   couponName?: string;
   memberCouponId?: number;
+  /** 사용한 적립금 */
+  pointUsed: number;
+  /** 구매 확정 시 적립한 금액 (확정 전 0) */
+  pointEarned: number;
+  /** 구매 확정 시 적립 예정 금액 */
+  expectedPointEarn: number;
   totalAmount: number;
   receiverName: string;
   receiverPhone: string;
@@ -294,5 +300,31 @@ export interface Coupon {
   discountTotal: number;
   status: CouponStatus;
   createdBy: string;
+  createdAt: string;
+}
+
+// ── 적립금 ──
+export type PointType = 'EARN' | 'USE' | 'RESTORE' | 'EXPIRE' | 'REVOKE';
+
+export interface PointSummary {
+  balance: number;
+  /** 30일 안에 소멸될 금액 */
+  expiringSoon: number;
+  expiringSoonUntil: string;
+  /** 이 금액 이상 보유해야 사용 가능 (1,000원) */
+  minUsableBalance: number;
+  /** 사용 단위 (100원) */
+  useUnit: number;
+}
+
+export interface PointHistory {
+  pointHistoryId: number;
+  type: PointType;
+  reason: string;
+  memo?: string;
+  amount: number;
+  balanceAfter: number;
+  expiresAt?: string;
+  orderNo?: string;
   createdAt: string;
 }
