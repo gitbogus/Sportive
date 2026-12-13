@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { cartApi, productApi } from '../api';
+import { cartApi, productApi, wishlistApi } from '../api';
 import type { Category } from '../types';
 import { useAuth } from './useAuth';
 
@@ -39,4 +39,11 @@ export function useCategoryLookup() {
 export function useCart() {
   const { member } = useAuth();
   return useQuery({ queryKey: qk.cart, queryFn: cartApi.list, enabled: !!member });
+}
+
+/** 내가 찜한 상품 번호 (목록 화면 하트 표시, WSH-003) */
+export function useWishIds() {
+  const { member } = useAuth();
+  const q = useQuery({ queryKey: ['wishlist', 'ids'], queryFn: wishlistApi.ids, enabled: !!member && member.role === 'USER', staleTime: 60_000 });
+  return useMemo(() => new Set(member ? (q.data ?? []) : []), [q.data, member]);
 }

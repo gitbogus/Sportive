@@ -55,11 +55,12 @@ public class AdminService {
 	private final OrderMapper orderMapper;
 	private final MemberRepository memberRepository;
 	private final com.sportive.board.InquiryRepository inquiryRepository;
+	private final com.sportive.restock.RestockService restockService;
 
 	public AdminService(AdminQueryDao queryDao, ProductQueryDao productQueryDao, ProductRepository productRepository,
 			ProductOptionRepository optionRepository, InventoryHistoryRepository historyRepository, CategoryService categoryService,
 			OrderRepository orderRepository, OrderMapper orderMapper, MemberRepository memberRepository,
-			com.sportive.board.InquiryRepository inquiryRepository) {
+			com.sportive.board.InquiryRepository inquiryRepository, com.sportive.restock.RestockService restockService) {
 		this.queryDao = queryDao;
 		this.productQueryDao = productQueryDao;
 		this.productRepository = productRepository;
@@ -70,6 +71,7 @@ public class AdminService {
 		this.orderMapper = orderMapper;
 		this.memberRepository = memberRepository;
 		this.inquiryRepository = inquiryRepository;
+		this.restockService = restockService;
 	}
 
 	// ── A-001 대시보드 ──
@@ -183,6 +185,9 @@ public class AdminService {
 		o.setStock(quantity);
 		historyRepository.save(new InventoryHistory(optionId, quantity - before, quantity,
 				quantity > before ? InventoryHistory.Type.IN : InventoryHistory.Type.ADJUST, null, why, admin.loginId()));
+		if (before == 0 && quantity > 0) {
+			restockService.onRestocked(optionId); // RST-002: 같은 트랜잭션에서 신청자 알림
+		}
 	}
 
 	@Transactional(readOnly = true)

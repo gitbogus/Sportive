@@ -32,6 +32,15 @@ public class ProductService {
 		this.reviewRepository = reviewRepository;
 	}
 
+	/** UX-001: 2자 미만이면 빈 목록 (오류 대신 — 입력 중 계속 호출되므로) */
+	public List<ProductDtos.Suggestion> suggest(String q) {
+		String keyword = q == null ? "" : q.trim();
+		if (keyword.length() < 2 || keyword.length() > 50) {
+			return List.of();
+		}
+		return queryDao.suggest(keyword, 8);
+	}
+
 	public List<String> brands() {
 		return productRepository.findBrands();
 	}

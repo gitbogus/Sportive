@@ -50,11 +50,14 @@ public class AdminController {
 
 	private final AdminService adminService;
 	private final OrderService orderService;
+	private final BulkOrderStatusService bulkOrderStatusService;
 	private final BoardService boardService;
 	private final ReviewService reviewService;
 
-	public AdminController(AdminService adminService, OrderService orderService, BoardService boardService, ReviewService reviewService) {
+	public AdminController(AdminService adminService, OrderService orderService, BoardService boardService, ReviewService reviewService,
+			BulkOrderStatusService bulkOrderStatusService) {
 		this.adminService = adminService;
+		this.bulkOrderStatusService = bulkOrderStatusService;
 		this.orderService = orderService;
 		this.boardService = boardService;
 		this.reviewService = reviewService;
@@ -112,6 +115,13 @@ public class AdminController {
 			@RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
 			@RequestParam(required = false) OrderStatus status, @RequestParam(required = false) Integer page) {
 		return adminService.orders(keyword, from, to, status, page);
+	}
+
+	/** UX-101: 배송 상태 일괄 변경 — 전이 불가 주문은 건너뛰고 결과 요약 */
+	@PatchMapping("/orders/status")
+	public BulkOrderStatusService.BulkStatusResult changeOrderStatusBulk(@AuthenticationPrincipal AuthMember admin,
+			@RequestBody BulkOrderStatusService.BulkStatusRequest req) {
+		return bulkOrderStatusService.change(admin, req);
 	}
 
 	@PatchMapping("/orders/{orderNo}/status")

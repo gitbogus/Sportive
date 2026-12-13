@@ -2,16 +2,69 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { cartApi, productApi } from '../../api';
+import { cartApi, productApi, restockApi } from '../../api';
 import { qk, useCategoryLookup } from '../../hooks/queries';
 import { useAuth } from '../../hooks/useAuth';
 import { useToast } from '../../hooks/useToast';
 import { ProductImage } from '../../components/ProductCard';
 import { ProductArt } from '../../components/ProductArt';
+import { WishButton } from '../../components/WishButton';
 import { EmptyState, ErrorState, NotFoundView, PageLoading, QuantityStepper, Stars } from '../../components/ui';
 import { errorMessage, isApiError } from '../../api/client';
 import { formatDate, won } from '../../utils/format';
 import { FREE_SHIPPING_THRESHOLD, LOW_STOCK_THRESHOLD, MAX_CART_QTY } from '../../utils/rules';
+
+/** RST-001: 품절 옵션을 고르면 재입고 알림 신청 / 신청 취소 */
+function RestockBox({ productId, optionId, label }: { productId: number; optionId: number; label: string }) {
+  const { member } = useAuth();
+  const qc = useQueryClient();
+  const toast = useToast();
+  const navigate = useNavigate();
+  const location = useLocation();
+  const isUser = member?.role === 'USER';
+  const { data: mine = [] } = useQuery({ queryKey: ['restock', productId], queryFn: () => restockApi.mine(productId), enabled: isUser });
+  const request = mine.find((r) => r.optionId === optionId);
+  const refresh = () => qc.invalidateQueries({ queryKey: ['restock', productId] });
+  const apply = useMutation({
+    mutationFn: () => restockApi.request(optionId),
+    onSuccess: () => {
+      refresh();
+      toast('재입고 알림을 신청했어요. 입고되면 알림함으로 알려드릴게요.');
+    },
+    onError: (e) => toast(errorMessage(e), 'error'),
+  });
+  const cancel = useMutation({
+    mutationFn: () => restockApi.cancel(request!.requestId),
+    onSuccess: () => {
+      refresh();
+      toast('재입고 알림 신청을 취소했어요.');
+    },
+    onError: (e) => toast(errorMessage(e), 'error'),
+  });
+  if (member?.role === 'ADMIN') return null;
+  return (
+    <div className="restock-box" data-testid="product-detail-restock">
+      <p>
+        <strong>{label}</strong> 옵션은 품절이에요. 다시 입고되면 알림함으로 알려드릴게요.
+      </p>
+      {request ? (
+        <button type="button" className="btn btn--secondary btn--sm" disabled={cancel.isPending} onClick={() => cancel.mutate()} data-testid="product-detail-restock-cancel-btn">
+          알림 신청됨 · 취소
+        </button>
+      ) : (
+        <button
+          type="button"
+          className="btn btn--primary btn--sm"
+          disabled={apply.isPending}
+          onClick={() => (isUser ? apply.mutate() : navigate('/login', { state: { from: location } }))}
+          data-testid="product-detail-restock-btn"
+        >
+          재입고 알림 신청
+        </button>
+      )}
+    </div>
+  );
+}
 
 function Reviews({ productId }: { productId: number }) {
   const [sort, setSort] = useState<'latest' | 'rating'>('latest');
@@ -197,9 +250,12 @@ export default function ProductDetailPage() {
           <p className="detail__brand" data-testid="product-detail-brand">
             {product.brand}
           </p>
-          <h1 className="detail__name" data-testid="product-detail-name">
-            {product.name}
-          </h1>
+          <div className="detail__title-row">
+            <h1 className="detail__name" data-testid="product-detail-name">
+              {product.name}
+            </h1>
+            <WishButton productId={product.productId} wishCount={product.wishCount} variant="detail" />
+          </div>
           <div className="detail__rating">
             <Stars rating={product.avgRating} />
             <span>
@@ -232,7 +288,7 @@ export default function ProductDetailPage() {
                 </p>
                 <div className="option-chips" role="group" aria-label="색상 선택">
                   {colors.map((c) => (
-                    <button key={c} type="button" className="chip" aria-pressed={color === c} disabled={isOptionSoldOut(c)} onClick={() => setColor(c)} data-testid={`product-detail-color-${c}`}>
+                    <button key={c} type="button" className={`chip ${isOptionSoldOut(c) ? 'is-soldout' : ''}`} aria-pressed={color === c} onClick={() => setColor(c)} data-testid={`product-detail-color-${c}`}>
                       {c}
                     </button>
                   ))}
@@ -249,9 +305,9 @@ export default function ProductDetailPage() {
                       <button
                         key={s}
                         type="button"
-                        className="chip"
+                        className={`chip ${exists && isOptionSoldOut(color, s) ? 'is-soldout' : ''}`}
                         aria-pressed={size === s}
-                        disabled={!exists || isOptionSoldOut(color, s)}
+                        disabled={!exists}
                         onClick={() => {
                           setSize(s);
                           setOptionError('');
@@ -267,6 +323,9 @@ export default function ProductDetailPage() {
                   <p className={`stock-note ${selected.stock <= LOW_STOCK_THRESHOLD ? 'is-low' : ''}`} data-testid="product-detail-stock">
                     {selected.stock <= 0 ? '품절' : selected.stock <= LOW_STOCK_THRESHOLD ? `품절 임박 · ${selected.stock}개 남음` : `재고 ${selected.stock}개`}
                   </p>
+                )}
+                {selected && selected.stock <= 0 && (
+                  <RestockBox productId={product.productId} optionId={selected.optionId} label={`${selected.color} / ${selected.size}`} />
                 )}
                 {optionError && (
                   <p className="form-error" role="alert" data-testid="product-detail-option-error">

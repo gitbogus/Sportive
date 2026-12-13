@@ -19,15 +19,15 @@ import org.springframework.transaction.annotation.Transactional;
 public class MemberService {
 
 	private final MemberRepository memberRepository;
-	private final MemberAddressRepository addressRepository;
+	private final AddressBookService addressBookService;
 	private final OrderRepository orderRepository;
 	private final CartItemRepository cartItemRepository;
 	private final PasswordEncoder passwordEncoder;
 
-	public MemberService(MemberRepository memberRepository, MemberAddressRepository addressRepository, OrderRepository orderRepository,
+	public MemberService(MemberRepository memberRepository, AddressBookService addressBookService, OrderRepository orderRepository,
 			CartItemRepository cartItemRepository, PasswordEncoder passwordEncoder) {
 		this.memberRepository = memberRepository;
-		this.addressRepository = addressRepository;
+		this.addressBookService = addressBookService;
 		this.orderRepository = orderRepository;
 		this.cartItemRepository = cartItemRepository;
 		this.passwordEncoder = passwordEncoder;
@@ -59,20 +59,14 @@ public class MemberService {
 		m.setName(req.name().trim());
 		m.setPhone(req.phone());
 		if (a != null) {
-			MemberAddress addr = addressRepository.findById(memberId).orElseGet(() -> new MemberAddress(memberId));
-			addr.setRecipient(a.recipient().trim());
-			addr.setPhone(a.phone());
-			addr.setZipcode(a.zipcode());
-			addr.setAddress1(a.address1().trim());
-			addr.setAddress2(Rules.trim(a.address2()));
-			addressRepository.save(addr);
+			addressBookService.saveDefault(memberId, a);
 		}
 		return MemberDto.from(m);
 	}
 
 	@Transactional(readOnly = true)
 	public AddressDto address(Long memberId) {
-		return addressRepository.findById(memberId).map(AddressDto::from).orElse(null);
+		return addressBookService.defaultAddress(memberId);
 	}
 
 	public void changePassword(Long memberId, String current, String next) {

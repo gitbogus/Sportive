@@ -31,7 +31,7 @@ public final class AdminDtos {
 	}
 
 	public record InventoryRow(Long optionId, Long productId, String productCode, String productName, String size, String color, int stock,
-			Product.Status status) {
+			Product.Status status, int restockWaiting) {
 	}
 
 	@JsonInclude(JsonInclude.Include.NON_NULL)

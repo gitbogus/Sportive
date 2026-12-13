@@ -28,6 +28,13 @@ import type {
   ProductStatus,
   ProductSummary,
   Review,
+  AppNotification,
+  RestockRequest,
+  SavedAddress,
+  SavedAddressInput,
+  Suggestion,
+  WishItem,
+  WishState,
 } from '../types';
 import { http, TOKEN_KEY } from './client';
 
@@ -71,6 +78,37 @@ export const productApi = {
   list: (q: ProductQuery) => data(http.get<Page<ProductSummary>>('/products', { params: productParams(q) })),
   detail: (id: number) => data(http.get<ProductDetail>(`/products/${id}`)),
   reviews: (id: number, sort: 'latest' | 'rating') => data(http.get<ProductReviews>(`/products/${id}/reviews`, { params: { sort } })),
+  suggest: (q: string) => data(http.get<Suggestion[]>('/products/suggest', { params: { q } })),
+};
+
+// ── 찜 ──
+export const wishlistApi = {
+  list: (page = 0) => data(http.get<Page<WishItem>>('/wishlist', { params: { page, size: 12 } })),
+  ids: () => data(http.get<number[]>('/wishlist/ids')),
+  add: (productId: number) => data(http.put<WishState>(`/wishlist/${productId}`)),
+  remove: (productId: number) => data(http.delete<WishState>(`/wishlist/${productId}`)),
+};
+
+// ── 재입고 알림 · 알림함 ──
+export const restockApi = {
+  mine: (productId?: number) => data(http.get<RestockRequest[]>('/restock-requests', { params: { productId } })),
+  request: (optionId: number) => data(http.post<RestockRequest>('/restock-requests', { optionId })),
+  cancel: (requestId: number) => data(http.delete<void>(`/restock-requests/${requestId}`)),
+};
+export const notificationApi = {
+  list: (page = 0) => data(http.get<Page<AppNotification>>('/notifications', { params: { page, size: 10 } })),
+  unread: () => data(http.get<{ unread: number }>('/notifications/unread-count')),
+  read: (id: number) => data(http.patch<{ unread: number }>(`/notifications/${id}/read`)),
+  readAll: () => data(http.patch<{ unread: number }>('/notifications/read-all')),
+};
+
+// ── 배송지 ──
+export const addressApi = {
+  list: () => data(http.get<SavedAddress[]>('/members/me/addresses')),
+  create: (input: SavedAddressInput) => data(http.post<SavedAddress>('/members/me/addresses', input)),
+  update: (id: number, input: SavedAddressInput) => data(http.put<SavedAddress>(`/members/me/addresses/${id}`, input)),
+  makeDefault: (id: number) => data(http.patch<SavedAddress>(`/members/me/addresses/${id}/default`)),
+  remove: (id: number) => data(http.delete<void>(`/members/me/addresses/${id}`)),
 };
 
 // ── 장바구니 ──
@@ -186,6 +224,14 @@ export interface InventoryRow {
   color: string;
   stock: number;
   status: ProductStatus;
+  /** 재입고 알림 대기 회원 수 (RST-004) */
+  restockWaiting: number;
+}
+export interface BulkStatusResult {
+  status: OrderStatus;
+  requested: number;
+  succeeded: string[];
+  failed: { orderNo: string; code: string; message: string }[];
 }
 export type AdminMemberRow = Member & { orderCount: number; totalPaid: number };
 export interface SalesData {
@@ -254,6 +300,8 @@ export const adminApi = {
   inventoryHistory: (optionId: number) => data(http.get<InventoryHistory[]>(`/admin/inventory/${optionId}/history`)),
   orders: (q: AdminOrderQuery) => data(http.get<Page<Order>>('/admin/orders', { params: q })),
   changeOrderStatus: (orderNo: string, status: OrderStatus) => data(http.patch<Order>(`/admin/orders/${orderNo}/status`, { status })),
+  changeOrderStatusBulk: (orderNos: string[], status: OrderStatus) =>
+    data(http.patch<BulkStatusResult>('/admin/orders/status', { orderNos, status })),
   members: (q: AdminMemberQuery) => data(http.get<Page<AdminMemberRow>>('/admin/members', { params: q })),
   setMemberStatus: (id: number, status: MemberStatus) => data(http.patch<void>(`/admin/members/${id}/status`, { status })),
   memberPoints: (id: number) => data(http.get<PointSummary>(`/admin/members/${id}/points`)),

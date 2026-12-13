@@ -2,7 +2,7 @@
 import { type ChangeEvent, type FormEvent, useEffect, useRef, useState } from 'react';
 import { Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { authApi, orderApi } from '../../api';
+import { addressApi, authApi, orderApi } from '../../api';
 import { FreeShippingProgress } from '../../components/FreeShippingProgress';
 import { qk } from '../../hooks/queries';
 import { useAuth } from '../../hooks/useAuth';
@@ -11,7 +11,7 @@ import { ErrorState, Field, PageLoading, Spinner } from '../../components/ui';
 import { errorMessage, isApiError } from '../../api/client';
 import { COUPON_REASON_LABEL, couponBenefit, couponCondition, formatDate, won } from '../../utils/format';
 import { formatPhone, onlyHangul, validators } from '../../utils/rules';
-import type { OrderLineRequest } from '../../types';
+import type { Address, OrderLineRequest } from '../../types';
 
 interface CheckoutState {
   lines: OrderLineRequest[];
@@ -88,10 +88,17 @@ export default function CheckoutPage() {
         setErrors((e) => ({ ...e, address1: '저장된 기본 배송지가 없습니다.' }));
         return;
       }
-      setForm((f) => ({ ...f, receiverName: onlyHangul(a.recipient), receiverPhone: formatPhone(a.phone), zipcode: a.zipcode, address1: a.address1, address2: a.address2 }));
-      setErrors({});
+      fillAddress(a);
     },
   });
+
+  // UX-005: 저장된 배송지 목록에서 골라 채운다
+  const addresses = useQuery({ queryKey: ['addresses'], queryFn: addressApi.list, enabled: !!member });
+  const [addressChoice, setAddressChoice] = useState('');
+  const fillAddress = (a: Address) => {
+    setForm((f) => ({ ...f, receiverName: onlyHangul(a.recipient), receiverPhone: formatPhone(a.phone), zipcode: a.zipcode, address1: a.address1, address2: a.address2 }));
+    setErrors({});
+  };
 
   useEffect(() => {
     if (member) setForm((f) => ({ ...f, ordererName: f.ordererName || member.name, ordererPhone: f.ordererPhone || member.phone }));
@@ -250,9 +257,32 @@ export default function CheckoutPage() {
           <section className="form-section" aria-labelledby="sec-ship">
             <div className="form-section__head">
               <h2 id="sec-ship">배송지</h2>
-              <button type="button" className="btn btn--secondary btn--xs" onClick={() => loadAddress.mutate()} disabled={locked || loadAddress.isPending} data-testid="checkout-load-address-btn">
-                기본 배송지 불러오기
-              </button>
+              <div className="address-pick">
+                {!!addresses.data?.length && (
+                  <select
+                    aria-label="저장된 배송지"
+                    value={addressChoice}
+                    disabled={locked}
+                    onChange={(e) => {
+                      setAddressChoice(e.target.value);
+                      const a = addresses.data?.find((x) => String(x.addressId) === e.target.value);
+                      if (a) fillAddress(a);
+                    }}
+                    data-testid="checkout-address-select"
+                  >
+                    <option value="">저장된 배송지 선택</option>
+                    {addresses.data.map((a) => (
+                      <option key={a.addressId} value={a.addressId}>
+                        {a.alias}
+                        {a.isDefault ? ' (기본)' : ''} · {a.recipient} · {a.address1}
+                      </option>
+                    ))}
+                  </select>
+                )}
+                <button type="button" className="btn btn--secondary btn--xs" onClick={() => loadAddress.mutate()} disabled={locked || loadAddress.isPending} data-testid="checkout-load-address-btn">
+                  기본 배송지 불러오기
+                </button>
+              </div>
             </div>
             <div className="form-grid">
               <Field label="받는 분" placeholder="한글만 입력" maxLength={20} value={form.receiverName} onChange={set('receiverName')} error={errors.receiverName} testId="checkout-receiver-name-input" disabled={locked} />

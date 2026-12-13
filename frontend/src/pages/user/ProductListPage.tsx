@@ -189,7 +189,7 @@ export default function ProductListPage() {
             <p className="list-toolbar__count" data-testid="product-list-total">
               총 <strong>{(data?.page.totalElements ?? 0).toLocaleString()}</strong>개 {isFetching && !isLoading && '· 업데이트 중…'}
             </p>
-            <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+            <div className="list-toolbar__actions" style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
               <button type="button" className="btn btn--secondary btn--xs filter-toggle" aria-expanded={filtersOpen} onClick={() => setFiltersOpen((v) => !v)}>
                 필터 {filtersOpen ? '닫기' : '열기'}
               </button>

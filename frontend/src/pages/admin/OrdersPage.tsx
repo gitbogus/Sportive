@@ -2,7 +2,7 @@
 import { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { adminApi } from '../../api';
+import { adminApi, type BulkStatusResult } from '../../api';
 import { useToast } from '../../hooks/useToast';
 import { EmptyState, ErrorState, PageLoading, Pagination, StatusBadge } from '../../components/ui';
 import { errorMessage } from '../../api/client';
@@ -99,6 +99,34 @@ function OrderDrawer({ order }: { order: Order }) {
   );
 }
 
+const BULK_TARGETS: OrderStatus[] = ['PREPARING', 'SHIPPING', 'DELIVERED'];
+
+/** UX-101 일괄 변경 결과 요약 — 성공 N건, 실패 M건과 사유 */
+function BulkResult({ result, onClose }: { result: BulkStatusResult; onClose: () => void }) {
+  return (
+    <div className={`bulk-result ${result.failed.length ? 'has-fail' : ''}`} role="status" data-testid="admin-bulk-result">
+      <div className="bulk-result__head">
+        <strong>
+          {ORDER_STATUS_LABEL[result.status]} 일괄 변경 · 성공 <span data-testid="admin-bulk-success-count">{result.succeeded.length}</span>건, 실패{' '}
+          <span data-testid="admin-bulk-fail-count">{result.failed.length}</span>건
+        </strong>
+        <button type="button" className="link-btn" onClick={onClose} aria-label="결과 닫기">
+          닫기
+        </button>
+      </div>
+      {result.failed.length > 0 && (
+        <ul className="bulk-result__fails">
+          {result.failed.map((f) => (
+            <li key={f.orderNo} data-testid="admin-bulk-fail-item">
+              <span className="nowrap">{f.orderNo}</span> — {f.message}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
 export default function AdminOrdersPage() {
   const [params] = useSearchParams();
   const today = seoulDateKey(new Date());
@@ -115,6 +143,30 @@ export default function AdminOrdersPage() {
   const [selectedNo, setSelectedNo] = useState<string>();
   const { data, isLoading, isError, error, refetch } = useQuery({ queryKey: ['admin', 'orders', query], queryFn: () => adminApi.orders(query), placeholderData: keepPreviousData });
   const selected = data?.content.find((o) => o.orderNo === selectedNo);
+  const qc = useQueryClient();
+  const toast = useToast();
+  const [checked, setChecked] = useState<Set<string>>(new Set());
+  const [bulkTo, setBulkTo] = useState<OrderStatus>('PREPARING');
+  const [bulkResult, setBulkResult] = useState<BulkStatusResult>();
+  const pageNos = data?.content.map((o) => o.orderNo) ?? [];
+  const allChecked = pageNos.length > 0 && pageNos.every((n) => checked.has(n));
+  const toggle = (no: string) =>
+    setChecked((c) => {
+      const next = new Set(c);
+      if (next.has(no)) next.delete(no);
+      else next.add(no);
+      return next;
+    });
+  const bulk = useMutation({
+    mutationFn: () => adminApi.changeOrderStatusBulk([...checked], bulkTo),
+    onSuccess: (r) => {
+      setBulkResult(r);
+      setChecked(new Set(r.failed.map((f) => f.orderNo))); // 실패한 주문만 선택을 남긴다
+      qc.invalidateQueries({ queryKey: ['admin', 'orders'] });
+      qc.invalidateQueries({ queryKey: ['admin', 'dashboard'] });
+    },
+    onError: (e) => toast(errorMessage(e), 'error'),
+  });
 
   return (
     <div>
@@ -150,6 +202,27 @@ export default function AdminOrdersPage() {
         <span className="muted">총 {(data?.page.totalElements ?? 0).toLocaleString()}건</span>
       </form>
 
+      {checked.size > 0 && (
+        <div className="bulk-bar" data-testid="admin-bulk-bar">
+          <strong data-testid="admin-bulk-count">{checked.size}건 선택</strong>
+          <select aria-label="일괄 변경할 상태" value={bulkTo} onChange={(e) => setBulkTo(e.target.value as OrderStatus)} data-testid="admin-bulk-status-select">
+            {BULK_TARGETS.map((st) => (
+              <option key={st} value={st}>
+                {ORDER_STATUS_LABEL[st]}
+              </option>
+            ))}
+          </select>
+          <button type="button" className="btn btn--primary btn--sm" disabled={bulk.isPending} onClick={() => bulk.mutate()} data-testid="admin-bulk-apply-btn">
+            {bulk.isPending ? '변경 중…' : '일괄 변경'}
+          </button>
+          <button type="button" className="link-btn" onClick={() => setChecked(new Set())}>
+            선택 해제
+          </button>
+          <span className="muted">바꿀 수 없는 상태의 주문은 건너뜁니다.</span>
+        </div>
+      )}
+      {bulkResult && <BulkResult result={bulkResult} onClose={() => setBulkResult(undefined)} />}
+
       <div className="split">
         <div>
           <div className="card" style={{ padding: 0 }}>
@@ -161,6 +234,21 @@ export default function AdminOrdersPage() {
                 <table className="table" data-testid="admin-order-table">
                   <thead>
                     <tr>
+                      <th className="check-col">
+                        <input
+                          type="checkbox"
+                          aria-label="이 페이지 주문 모두 선택"
+                          checked={allChecked}
+                          onChange={() =>
+                            setChecked((c) => {
+                              const next = new Set(c);
+                              pageNos.forEach((n) => (allChecked ? next.delete(n) : next.add(n)));
+                              return next;
+                            })
+                          }
+                          data-testid="admin-order-check-all"
+                        />
+                      </th>
                       <th>주문번호</th>
                       <th>회원</th>
                       <th>상품</th>
@@ -172,6 +260,9 @@ export default function AdminOrdersPage() {
                   <tbody>
                     {data.content.map((o) => (
                       <tr key={o.orderNo} className={`is-clickable ${selectedNo === o.orderNo ? 'is-selected' : ''}`} onClick={() => setSelectedNo(o.orderNo)} data-testid="admin-order-row" data-order-no={o.orderNo}>
+                        <td className="check-col" onClick={(e) => e.stopPropagation()}>
+                          <input type="checkbox" aria-label={`${o.orderNo} 선택`} checked={checked.has(o.orderNo)} onChange={() => toggle(o.orderNo)} data-testid="admin-order-check" />
+                        </td>
                         <td className="nowrap">{o.orderNo}</td>
                         <td>{o.memberLoginId}</td>
                         <td className="muted">

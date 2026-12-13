@@ -138,6 +138,7 @@ export default function AdminInventoryPage() {
                       <th>옵션</th>
                       <th className="num">현재 재고</th>
                       <th>상태</th>
+                      <th className="num" title="재입고 알림을 신청하고 기다리는 회원 수 (RST-004)">알림 대기</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -154,6 +155,9 @@ export default function AdminInventoryPage() {
                           {r.stock}
                         </td>
                         <td>{r.stock === 0 ? <span className="badge badge--error">품절</span> : r.stock <= LOW_STOCK_THRESHOLD ? <span className="badge badge--lime">부족</span> : <span className="badge badge--gray">정상</span>}</td>
+                        <td className="num" data-testid="admin-inventory-restock-waiting">
+                          {r.restockWaiting > 0 ? <strong className="text-error">{r.restockWaiting}명</strong> : <span className="muted">-</span>}
+                        </td>
                       </tr>
                     ))}
                   </tbody>

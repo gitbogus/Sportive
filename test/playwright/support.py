@@ -121,6 +121,28 @@ class Api:
     def admin_orders(self, keyword: str) -> dict:
         return self.call("GET", "/admin/orders", params={"keyword": keyword})
 
+    # 고도화 v1.2 2차 — 찜 · 재입고 알림 · 알림함 · 주문 (API 로 준비 데이터를 만들 때)
+    def wishlist_ids(self) -> list[int]:
+        return self.call("GET", "/wishlist/ids")
+
+    def restock_requests(self, product_id: int) -> list[dict]:
+        return self.call("GET", "/restock-requests", params={"productId": product_id})
+
+    def unread_notifications(self) -> int:
+        return self.call("GET", "/notifications/unread-count")["unread"]
+
+    def adjust_stock(self, option_id: int, quantity: int, reason: str = "E2E 재고 변경") -> None:
+        self.call("PATCH", f"/admin/inventory/{option_id}", data={"quantity": quantity, "reason": reason}, expected=204)
+
+    def create_order(self, option_id: int, quantity: int = 1) -> dict:
+        body = {"lines": [{"optionId": option_id, "quantity": quantity}], "fromCart": False, "receiverName": "김배송",
+                "receiverPhone": "010-2345-6789", "zipcode": "06236", "address1": "서울특별시 강남구 테헤란로 123", "address2": "5층"}
+        return self.call("POST", "/orders", data=body, expected=201)
+
+    def pay_order(self, order_no: str, card_number: str = "1111") -> dict:
+        return self.call("POST", "/payments", data={"orderNo": order_no, "cardNumber": card_number},
+                         headers={"Idempotency-Key": f"e2e-{order_no}-{unique_suffix()}"})
+
 
 # ── 테스트 데이터 ─────────────────────────────────────────────────────
 

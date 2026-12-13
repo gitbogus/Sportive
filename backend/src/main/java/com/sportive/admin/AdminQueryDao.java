@@ -159,11 +159,12 @@ public class AdminQueryDao {
 		params.addValue("limit", slice.size()).addValue("offset", slice.offset());
 		String order = (lowOnly ? "o.stock ASC, " : "") + "p.product_id DESC, o.option_id ASC";
 		List<InventoryRow> rows = jdbc.query(
-				"SELECT o.option_id, p.product_id, p.product_code, p.name, o.size, o.color, o.stock, p.status" + from + " ORDER BY " + order
+				"SELECT o.option_id, p.product_id, p.product_code, p.name, o.size, o.color, o.stock, p.status,"
+						+ " (SELECT COUNT(*) FROM restock_request r WHERE r.option_id = o.option_id AND r.status = 'WAITING') AS restock_waiting" + from + " ORDER BY " + order
 						+ " LIMIT :limit OFFSET :offset",
 				params, (rs, i) -> new InventoryRow(rs.getLong("option_id"), rs.getLong("product_id"), rs.getString("product_code"),
 						rs.getString("name"), rs.getString("size"), rs.getString("color"), rs.getInt("stock"),
-						Product.Status.valueOf(rs.getString("status"))));
+						Product.Status.valueOf(rs.getString("status")), rs.getInt("restock_waiting")));
 		return slice.wrap(rows);
 	}
 

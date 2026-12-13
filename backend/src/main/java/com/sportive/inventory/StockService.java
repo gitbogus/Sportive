@@ -4,6 +4,7 @@ import com.sportive.order.Order;
 import com.sportive.order.OrderItem;
 import com.sportive.product.ProductOption;
 import com.sportive.product.ProductOptionRepository;
+import com.sportive.restock.RestockService;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
@@ -22,10 +23,12 @@ public class StockService {
 
 	private final ProductOptionRepository optionRepository;
 	private final InventoryHistoryRepository historyRepository;
+	private final RestockService restockService;
 
-	public StockService(ProductOptionRepository optionRepository, InventoryHistoryRepository historyRepository) {
+	public StockService(ProductOptionRepository optionRepository, InventoryHistoryRepository historyRepository, RestockService restockService) {
 		this.optionRepository = optionRepository;
 		this.historyRepository = historyRepository;
+		this.restockService = restockService;
 	}
 
 	private Map<Long, ProductOption> lock(Order order) {
@@ -52,11 +55,14 @@ public class StockService {
 		return true;
 	}
 
-	/** 환불 시 재고 복원 */
+	/** 환불 시 재고 복원. 품절이던 옵션이 다시 생기면 재입고 알림 (RST-002) */
 	public void restore(Order order, String by) {
 		Map<Long, ProductOption> options = lock(order);
 		order.getItems().stream().sorted((a, b) -> Long.compare(a.getOptionId(), b.getOptionId())).forEach(it -> {
 			ProductOption o = options.get(it.getOptionId());
+			if (o.getStock() == 0 && it.getQuantity() > 0) {
+				restockService.onRestocked(o.getId());
+			}
 			o.setStock(o.getStock() + it.getQuantity());
 			o.getProduct().setSalesCount(Math.max(0, o.getProduct().getSalesCount() - it.getQuantity()));
 			historyRepository.save(new InventoryHistory(o.getId(), it.getQuantity(), o.getStock(), InventoryHistory.Type.CANCEL,

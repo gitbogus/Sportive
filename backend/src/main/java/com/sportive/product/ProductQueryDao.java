@@ -32,7 +32,7 @@ public class ProductQueryDao {
 			""";
 
 	private static final String SELECT = """
-			SELECT p.product_id, p.product_code, p.name, p.brand, p.price, p.category_id, p.status, p.sales_count, p.created_at,
+			SELECT p.product_id, p.product_code, p.name, p.brand, p.price, p.category_id, p.status, p.sales_count, p.wish_count, p.created_at,
 			       COALESCE(r.cnt, 0) AS review_count, COALESCE(r.avg_rating, 0) AS avg_rating,
 			       COALESCE(s.total_stock, 0) AS total_stock, COALESCE(s.option_count, 0) AS option_count,
 			       NOT COALESCE(s.in_stock, FALSE) AS sold_out,
@@ -157,6 +157,35 @@ public class ProductQueryDao {
 		return jdbc.query(SELECT + f.sql(), f.params, (rs, i) -> map(rs)).stream().findFirst();
 	}
 
+	/**
+	 * 검색 자동완성 (UX-001): 판매 중 상품의 브랜드(최대 3개) + 상품명. 앞부분이 일치하는 것을 먼저, 그다음 인기순.
+	 */
+	public List<ProductDtos.Suggestion> suggest(String keyword, int limit) {
+		var p = new MapSqlParameterSource("kw", Rules.likePattern(keyword))
+				.addValue("prefix", Rules.likePattern(keyword).substring(1)).addValue("limit", limit);
+		List<ProductDtos.Suggestion> brands = jdbc.query("""
+				SELECT brand FROM product WHERE status = 'ON_SALE' AND LOWER(brand) LIKE :kw
+				GROUP BY brand ORDER BY (LOWER(brand) LIKE :prefix) DESC, SUM(sales_count) DESC, brand LIMIT 3""", p,
+				(rs, i) -> new ProductDtos.Suggestion("BRAND", rs.getString("brand"), null, null));
+		p.addValue("rest", limit - brands.size());
+		List<ProductDtos.Suggestion> products = jdbc.query("""
+				SELECT product_id, name, brand FROM product WHERE status = 'ON_SALE' AND LOWER(name) LIKE :kw
+				ORDER BY (LOWER(name) LIKE :prefix) DESC, sales_count DESC, product_id DESC LIMIT :rest""", p,
+				(rs, i) -> new ProductDtos.Suggestion("PRODUCT", rs.getString("name"), rs.getLong("product_id"), rs.getString("brand")));
+		List<ProductDtos.Suggestion> all = new ArrayList<>(brands);
+		all.addAll(products);
+		return all;
+	}
+
+	/** 여러 상품 요약 (순서 보장 안 함) */
+	public List<ProductSummary> summaries(Collection<Long> productIds) {
+		if (productIds.isEmpty()) {
+			return List.of();
+		}
+		Filter f = new Filter().productIds(productIds);
+		return jdbc.query(SELECT + f.sql(), f.params, (rs, i) -> map(rs));
+	}
+
 	private static ProductSummary map(ResultSet rs) throws SQLException {
 		return new ProductSummary(
 				rs.getLong("product_id"),
@@ -172,6 +201,7 @@ public class ProductQueryDao {
 				rs.getObject("created_at", OffsetDateTime.class).toInstant(),
 				rs.getBoolean("sold_out"),
 				rs.getString("main_color"),
-				rs.getInt("art_index"));
+				rs.getInt("art_index"),
+				rs.getInt("wish_count"));
 	}
 }

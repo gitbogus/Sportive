@@ -6,7 +6,7 @@ import { formatDate, formatDateTime, POINT_REASON_LABEL, POINT_TYPE_LABEL, signe
 export function PointHistoryTable({ rows, linkOrders = false, testId = 'point-history' }: { rows: PointHistory[]; linkOrders?: boolean; testId?: string }) {
   return (
     <div className="table-wrap">
-      <table className="table" data-testid={testId}>
+      <table className="table table--stack" data-testid={testId}>
         <thead>
           <tr>
             <th scope="col">일시</th>
@@ -23,11 +23,11 @@ export function PointHistoryTable({ rows, linkOrders = false, testId = 'point-hi
         <tbody>
           {rows.map((h) => (
             <tr key={h.pointHistoryId} data-testid={`${testId}-row`} data-type={h.type}>
-              <td>{formatDateTime(h.createdAt)}</td>
-              <td>
+              <td data-label="일시">{formatDateTime(h.createdAt)}</td>
+              <td data-label="구분">
                 <span className={`point-type point-type--${h.type.toLowerCase()}`}>{POINT_TYPE_LABEL[h.type] ?? h.type}</span>
               </td>
-              <td>
+              <td data-label="내용">
                 {POINT_REASON_LABEL[h.reason] ?? h.reason}
                 {h.memo && <span className="muted"> · {h.memo}</span>}
                 {h.orderNo &&
@@ -42,10 +42,10 @@ export function PointHistoryTable({ rows, linkOrders = false, testId = 'point-hi
                   ))}
                 {h.expiresAt && h.type === 'EARN' && <div className="muted" style={{ fontSize: 12 }}>{formatDate(h.expiresAt)}까지</div>}
               </td>
-              <td className={`num ${h.amount > 0 ? 'point-plus' : 'point-minus'}`} data-testid={`${testId}-amount`}>
+              <td data-label="금액" className={`num ${h.amount > 0 ? 'point-plus' : 'point-minus'}`} data-testid={`${testId}-amount`}>
                 {signedWon(h.amount)}
               </td>
-              <td className="num">{won(h.balanceAfter)}</td>
+              <td data-label="잔액" className="num">{won(h.balanceAfter)}</td>
             </tr>
           ))}
         </tbody>

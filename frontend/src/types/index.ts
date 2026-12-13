@@ -58,6 +58,8 @@ export interface ProductSummary {
   mainColor: string | null;
   /** 같은 카테고리 안 등록 순번 — 상품 이미지 조합을 고르는 데 쓴다 */
   artIndex: number;
+  /** 찜한 회원 수 (WSH-003) */
+  wishCount: number;
 }
 
 export interface ProductDetail extends ProductSummary {
@@ -328,3 +330,55 @@ export interface PointHistory {
   orderNo?: string;
   createdAt: string;
 }
+
+// ── 고도화 v1.2 2차 ──
+
+/** 찜 (WSH) */
+export interface WishItem {
+  product: ProductSummary;
+  wishedAt: string;
+}
+export interface WishState {
+  productId: number;
+  wished: boolean;
+  wishCount: number;
+}
+
+/** 재입고 알림 신청 (RST) */
+export interface RestockRequest {
+  requestId: number;
+  optionId: number;
+  productId: number;
+  productName: string;
+  color: string;
+  size: string;
+  status: 'WAITING' | 'NOTIFIED' | 'CANCELLED';
+  createdAt: string;
+}
+
+/** 알림함 (RST-003) */
+export interface AppNotification {
+  notificationId: number;
+  type: 'RESTOCK';
+  title: string;
+  message: string;
+  linkUrl: string | null;
+  read: boolean;
+  createdAt: string;
+}
+
+/** 검색 자동완성 (UX-001) */
+export interface Suggestion {
+  type: 'BRAND' | 'PRODUCT';
+  text: string;
+  productId?: number;
+  brand?: string;
+}
+
+/** 배송지 (UX-005) */
+export interface SavedAddress extends Address {
+  addressId: number;
+  alias: string;
+  isDefault: boolean;
+}
+export type SavedAddressInput = Address & { alias: string; isDefault?: boolean };

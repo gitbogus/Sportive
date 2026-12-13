@@ -39,6 +39,11 @@ public class ProductController {
 		return productService.search(search);
 	}
 
+	@GetMapping("/products/suggest")
+	public List<ProductDtos.Suggestion> suggest(@RequestParam(required = false) String q) {
+		return productService.suggest(q);
+	}
+
 	@GetMapping("/products/{productId}")
 	public ProductDetail detail(@PathVariable Long productId) {
 		return productService.detail(productId);

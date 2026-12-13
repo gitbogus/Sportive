@@ -14,6 +14,11 @@
 | TC-008 | 가상 결제 성공 (1111) | 주문 완료 화면, 주문번호 표시 | [`e2e/test_tc_008_payment_success.py`](e2e/test_tc_008_payment_success.py) |
 | TC-009 | 주문 데이터 생성 확인 | API/DB로 주문·상세·결제 확인 | [`e2e/test_tc_009_order_data.py`](e2e/test_tc_009_order_data.py) |
 | TC-010 | 재고 차감 확인 | 100 → 주문 수량만큼 감소 | [`e2e/test_tc_010_stock_decrease.py`](e2e/test_tc_010_stock_decrease.py) |
+| TC-301 | 찜 추가·해제 | 하트·찜 수, 마이페이지 찜 목록 | [`e2e/test_tc_301_wishlist.py`](e2e/test_tc_301_wishlist.py) |
+| TC-302 | 재입고 알림 | 입고 시 알림 배지·알림함 | [`e2e/test_tc_302_restock_alert.py`](e2e/test_tc_302_restock_alert.py) |
+| TC-305 | 검색 자동완성 | 2자 이상 추천, 키보드로 이동 | [`e2e/test_tc_305_search_suggest.py`](e2e/test_tc_305_search_suggest.py) |
+| TC-306 | 배송 상태 일괄 변경 | 성공·실패 건수와 사유 | [`e2e/test_tc_306_bulk_shipping.py`](e2e/test_tc_306_bulk_shipping.py) |
+| TC-309 | 모바일 375px | 가로 스크롤 없음, 메뉴 정리 | [`e2e/test_tc_309_mobile_layout.py`](e2e/test_tc_309_mobile_layout.py) |
 
 각 TC 가 확인하는 것:
 
@@ -27,6 +32,11 @@
 - **TC-008** 장바구니 → 주문서 → 배송지·카드 `1111` → 주문 API 201·결제 API 200(`SUCCESS`, 금액 일치) → `/orders/{주문번호}/complete` 에 주문번호(`ORD-YYYYMMDD-NNNNNN`)·결제 금액 → 장바구니 배지 0.
 - **TC-009** 상세에서 바로 구매로 결제 → 주문 상세 API(상태 `PAID`, 금액·배송지·주문 상품·상태 이력·결제 `SUCCESS`/`1111`), 내 주문 목록, 관리자 주문 목록 → DB `orders`·`order_item`·`payment`·`order_status_history`.
 - **TC-010** 재고 100 옵션 3개 결제 → 결제 전에는 재고 그대로 → 결제 후 주문한 옵션만 97(다른 옵션 100) → 재고 이력 `ORDER -3 → 97`(주문번호) → 상품 상세 화면 `재고 97개` → 관리자 재고 관리 화면 97·이력 `차감(주문)`.
+- **TC-301** 비회원이 상세에서 하트 → 로그인 화면 → 로그인 후 상세로 복귀 → 찜 API 200·하트 채움·찜 수 1 → 목록 카드 하트도 채움 → 마이페이지 "찜한 상품"에서 삭제하면 빈 목록 → API·DB 찜 0.
+- **TC-302** 품절 옵션(260) 선택 → 재입고 알림 신청 201·"알림 신청됨" (재고 있는 옵션엔 버튼 없음) → 관리자 재고 관리 "알림 대기 1명" → 재고 0 → 5 → 회원 헤더 알림 배지 1 → 알림 클릭 → 상품 상세·배지 사라짐 → 다시 품절·입고해도 알림 늘지 않음 → DB 신청 `NOTIFIED`·알림 읽음.
+- **TC-305** 1자 입력은 추천 없음 → 2자 이상이면 두 상품 추천(일치 부분 강조) → ↓↓ Enter 로 두 번째 상품 상세 → 같은 검색어를 다시 입력하고 바로 Enter 면 검색 결과 2개.
+- **TC-306** 회원 주문 3건(결제 2·미결제 1) → 관리자 주문 관리에서 전체 선택 → "배송 준비" 일괄 변경 → 성공 2·실패 1(`INVALID_ORDER_STATUS`)·실패 주문만 선택 남음 → 목록·주문 API 상태 `PREPARING`·운송장 번호.
+- **TC-309** 375px 화면에서 메인·목록·장바구니·마이페이지 탭·고객센터 가로 스크롤 없음 → 헤더 회원 메뉴는 숨겨지고 ☰ 메뉴 안에 → 마이페이지 탭 한 줄 → 적립금 내역 카드형(머리글 숨김, 칸마다 이름표).
 
 ### 테스트 데이터 (기획서 6-4 독립성)
 
@@ -39,7 +49,7 @@ TC 들은 서로의 결과에 기대지 않는다. 각 테스트가 필요한 �
 
 ### DB 확인
 
-TC-002·003·009·010 은 API 확인에 더해 PostgreSQL 을 직접 조회한다 (`pg8000`).
+TC-002·003·009·010·301·302 는 API 확인에 더해 PostgreSQL 을 직접 조회한다 (`pg8000`).
 비밀번호는 환경 변수 `DB_PASSWORD`, 없으면 `backend/src/main/resources/application-local.yml` 의 값을 쓴다.
 둘 다 없으면 경고를 남기고 DB 확인만 건너뛴다 (API 확인은 그대로 한다).
 

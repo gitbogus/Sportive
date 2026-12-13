@@ -1,8 +1,9 @@
-import { type FormEvent, useEffect, useState } from 'react';
-import { Link, Outlet, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
+import { useEffect, useState } from 'react';
+import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { NotificationBell } from '../components/NotificationBell';
+import { SearchBox } from '../components/SearchBox';
 import { useAuth } from '../hooks/useAuth';
 import { useCart, useCategories } from '../hooks/queries';
-import { useToast } from '../hooks/useToast';
 
 export function Logo({ light }: { light?: boolean }) {
   return (
@@ -18,30 +19,19 @@ function Header() {
   const { data: categories } = useCategories();
   const navigate = useNavigate();
   const location = useLocation();
-  const [params] = useSearchParams();
-  const toast = useToast();
-  const [q, setQ] = useState(params.get('q') ?? '');
   const [menuOpen, setMenuOpen] = useState(false);
 
   useEffect(() => {
     setMenuOpen(false);
   }, [location.pathname, location.search]);
 
-  const onSearch = (e: FormEvent) => {
-    e.preventDefault();
-    const keyword = q.trim();
-    if (keyword.length < 2) {
-      toast('검색어는 2자 이상 입력해 주세요.', 'error');
-      return;
-    }
-    navigate(`/products?q=${encodeURIComponent(keyword)}`);
-  };
-
   const cartCount = cart?.length ?? 0;
 
   return (
     <header className="site-header">
-      <div className="topbar">가상 쇼핑몰 · 실제 결제와 배송은 이루어지지 않습니다 · 50,000원 이상 무료배송</div>
+      <div className="topbar">
+        가상 쇼핑몰 · <span className="hide-sm">실제 결제와 배송은 이루어지지 않습니다 · </span>50,000원 이상 무료배송
+      </div>
       <div className="container header-main">
         <button type="button" className="icon-btn menu-toggle" aria-label="카테고리 메뉴" aria-expanded={menuOpen} onClick={() => setMenuOpen((v) => !v)}>
           ☰
@@ -49,19 +39,33 @@ function Header() {
         <Logo />
         {/* 검색창과 카테고리 메뉴를 한 열에 쌓아 메뉴가 검색창 바로 아래 가운데에 오게 한다 */}
         <div className="header-center">
-        <form className="search" role="search" onSubmit={onSearch}>
-          <label htmlFor="header-search" className="sr-only">
-            상품 검색
-          </label>
-          <input id="header-search" type="search" placeholder="상품명 또는 브랜드 검색" value={q} onChange={(e) => setQ(e.target.value)} data-testid="header-search-input" />
-          <button type="submit" aria-label="검색" data-testid="header-search-btn">
-            <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
-              <circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" strokeWidth="2" />
-              <path d="M20 20l-4-4" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
-            </svg>
-          </button>
-        </form>
+        <SearchBox />
         <nav className={`category-nav ${menuOpen ? 'is-open' : ''}`} aria-label="상품 카테고리">
+          {/* UX-007: 좁은 화면에서는 회원 메뉴를 이 메뉴 안으로 옮긴다 */}
+          <div className="mobile-account show-sm" data-testid="mobile-account-menu">
+            {member ? (
+              <>
+                <Link to="/mypage" data-testid="mobile-mypage-link">
+                  <strong>{member.name}님</strong> · 마이페이지
+                </Link>
+                {member.role === 'ADMIN' && <Link to="/admin">관리자</Link>}
+                <button
+                  type="button"
+                  className="link-btn"
+                  onClick={async () => {
+                    await logout();
+                    navigate('/');
+                  }}
+                  data-testid="mobile-logout-btn"
+                >
+                  로그아웃
+                </button>
+              </>
+            ) : (
+              <Link to="/signup">회원가입</Link>
+            )}
+            <Link to="/support">고객센터</Link>
+          </div>
           <ul>
             <li>
               <Link to="/products?sort=popular" className="category-nav__top">
@@ -94,16 +98,16 @@ function Header() {
           {member ? (
             <>
               {member.role === 'ADMIN' && (
-                <Link to="/admin" className="header-link" data-testid="header-admin-link">
+                <Link to="/admin" className="header-link hide-sm" data-testid="header-admin-link">
                   관리자
                 </Link>
               )}
-              <Link to="/mypage" className="header-link" data-testid="header-member-name">
+              <Link to="/mypage" className="header-link hide-sm" data-testid="header-member-name">
                 {member.name}님
               </Link>
               <button
                 type="button"
-                className="header-link"
+                className="header-link hide-sm"
                 onClick={async () => {
                   await logout();
                   navigate('/');
@@ -123,7 +127,8 @@ function Header() {
               </Link>
             </>
           )}
-          <Link to="/support" className="header-link" data-testid="header-support-link">
+          {member?.role === 'USER' && <NotificationBell />}
+          <Link to="/support" className="header-link hide-sm" data-testid="header-support-link">
             고객센터
           </Link>
           <Link to="/cart" className="cart-link" aria-label={`장바구니 ${cartCount}개`} data-testid="header-cart-link">

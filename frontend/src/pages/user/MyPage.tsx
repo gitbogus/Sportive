@@ -1,4 +1,4 @@
-// U-006 마이페이지 — 주문 내역 · 쿠폰함 · 적립금 · 리뷰 관리 · 회원정보
+// U-006 마이페이지 — 주문 내역 · 쿠폰함 · 적립금 · 찜한 상품 · 배송지 관리 · 리뷰 관리 · 회원정보
 import { type FormEvent, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -9,16 +9,20 @@ import { useToast } from '../../hooks/useToast';
 import { EmptyState, ErrorState, Field, PageLoading, Pagination, Stars, StatusBadge } from '../../components/ui';
 import { PointHistoryTable } from '../../components/PointHistoryTable';
 import { ReviewModal } from '../../components/ReviewModal';
+import { AddressesPanel } from './mypage/AddressesPanel';
+import { WishlistPanel } from './mypage/WishlistPanel';
 import { errorMessage, isApiError } from '../../api/client';
 import { couponBenefit, couponCondition, formatDate, MEMBER_COUPON_STATUS_LABEL, ORDER_STATUS_LABEL, won } from '../../utils/format';
 import { validators } from '../../utils/rules';
 import type { MemberCouponStatus, OrderStatus } from '../../types';
 
-type Tab = 'orders' | 'coupons' | 'points' | 'reviews' | 'profile';
+type Tab = 'orders' | 'coupons' | 'points' | 'wishlist' | 'addresses' | 'reviews' | 'profile';
 const TABS: { key: Tab; label: string }[] = [
   { key: 'orders', label: '주문 내역' },
   { key: 'coupons', label: '쿠폰함' },
   { key: 'points', label: '적립금' },
+  { key: 'wishlist', label: '찜한 상품' },
+  { key: 'addresses', label: '배송지 관리' },
   { key: 'reviews', label: '리뷰 관리' },
   { key: 'profile', label: '회원정보' },
 ];
@@ -503,6 +507,8 @@ export default function MyPage() {
           {tab === 'orders' && <OrdersPanel />}
           {tab === 'coupons' && <CouponsPanel />}
           {tab === 'points' && <PointsPanel />}
+          {tab === 'wishlist' && <WishlistPanel />}
+          {tab === 'addresses' && <AddressesPanel />}
           {tab === 'reviews' && <ReviewsPanel />}
           {tab === 'profile' && <ProfilePanel />}
         </div>

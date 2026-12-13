@@ -241,13 +241,20 @@ public class DataSeeder implements ApplicationRunner {
 		Map<String, Member> byLogin = new HashMap<>();
 		members.forEach(m -> byLogin.put(m.getLoginId(), m));
 
-		MemberAddress addr = new MemberAddress(byLogin.get("user1").getId());
+		MemberAddress addr = new MemberAddress(byLogin.get("user1").getId(), MemberAddress.DEFAULT_ALIAS, true);
 		addr.setRecipient("김스포");
 		addr.setPhone("010-1234-0001");
 		addr.setZipcode("06236");
 		addr.setAddress1("서울특별시 강남구 테헤란로 123");
 		addr.setAddress2("스포티브빌딩 5층");
 		addressRepository.save(addr);
+		MemberAddress office = new MemberAddress(byLogin.get("user1").getId(), "회사", false);
+		office.setRecipient("김스포");
+		office.setPhone("010-1234-0001");
+		office.setZipcode("04524");
+		office.setAddress1("서울특별시 중구 세종대로 110");
+		office.setAddress2("12층");
+		addressRepository.save(office);
 
 		List<Product> products = seedProducts(now);
 
