@@ -30,9 +30,13 @@ Spring Boot 백엔드(`backend/`)의 REST API. 코드 기준으로 작성했고,
 ### 인증
 
 - `POST /auth/login` 으로 받은 `accessToken` 을 `Authorization: Bearer <token>` 헤더로 보낸다.
-- 토큰 유효 시간 120분 (`sportive.jwt.access-token-minutes`). 무상태(JWT)라 로그아웃은 클라이언트가 토큰을 버리면 된다.
+- **Access 토큰** 30분 (`sportive.jwt.access-token-minutes`, 환경 변수 `JWT_ACCESS_MINUTES`). 로그인 응답 `expiresIn`(초).
+- **Refresh 토큰** 14일. 응답 본문이 아니라 `sportive_rt` 쿠키로 내려간다 (`HttpOnly` · `SameSite=Lax` · `Path=/api/v1/auth`, HTTPS 면 `Secure`). DB 에는 SHA-256 해시만 저장한다 (BR-026).
+- Access 토큰이 만료되면 401 `TOKEN_EXPIRED` → `POST /auth/refresh` 로 새 Access 토큰을 받고 원래 요청을 다시 보낸다. 화면(axios)은 이 과정을 자동으로 하며, 갱신은 탭 · 창이 여러 개여도 한 번에 하나씩 한다.
+- **회전 · 재사용 탐지**: 갱신할 때마다 Refresh 토큰도 새로 바뀌고 이전 토큰은 폐기된다. 이미 쓴(폐기된) 토큰이 다시 오면 탈취로 보고 그 회원의 Refresh 토큰을 **모두** 폐기한다.
+- 비밀번호 변경 · 탈퇴 · 관리자 정지 시 그 회원의 Refresh 토큰을 모두 폐기한다 (발급된 Access 토큰은 정지 · 탈퇴면 즉시, 비밀번호 변경이면 30분 안에 만료).
 - 표의 **권한** 열: `공개` 토큰 없이 호출 가능 · `회원` 로그인 필요 · `관리자` ADMIN 권한 필요(`/admin/**` 전체).
-- 토큰이 없거나 잘못되면 401 `UNAUTHORIZED`, 권한이 부족하면 403 `FORBIDDEN`.
+- 토큰이 없거나 잘못되면 401 `UNAUTHORIZED`, 만료됐으면 401 `TOKEN_EXPIRED`, 권한이 부족하면 403 `FORBIDDEN`.
 
 ### 오류 응답
 
@@ -91,7 +95,9 @@ Spring Boot 백엔드(`backend/`)의 REST API. 코드 기준으로 작성했고,
 | 메서드 | 경로 | 권한 | 설명 | 성공 |
 |---|---|---|---|---|
 | POST | `/auth/login` | 공개 | 로그인 | 200 |
-| POST | `/auth/logout` | 공개 | 로그아웃 (서버 동작 없음) | 204 |
+| POST | `/auth/refresh` | 공개 (Refresh 쿠키) | Access 토큰 재발급 + Refresh 토큰 회전 | 200 |
+| POST | `/auth/logout` | 공개 (Refresh 쿠키) | 이 기기 로그아웃: Refresh 토큰 폐기, 쿠키 삭제 | 204 |
+| POST | `/auth/logout-all` | 회원 | 모든 기기에서 로그아웃: 그 회원의 Refresh 토큰 전부 폐기 | 204 |
 | GET | `/auth/check-id?loginId=` | 공개 | 아이디 사용 가능 여부 | 200 |
 | POST | `/auth/signup` | 공개 | 회원가입 | 201 |
 | GET | `/members/me` | 회원 | 내 정보 | 200 |
@@ -106,9 +112,10 @@ Spring Boot 백엔드(`backend/`)의 REST API. 코드 기준으로 작성했고,
 // 요청
 { "loginId": "user1", "password": "Test1234!" }
 
-// 200
+// 200  (+ Set-Cookie: sportive_rt=...; Max-Age=1209600; Path=/api/v1/auth; HttpOnly; SameSite=Lax)
 {
   "accessToken": "eyJhbGciOiJIUzI1NiJ9...",
+  "expiresIn": 1800,
   "member": {
     "memberId": 2, "loginId": "user1", "name": "김스포", "email": "user1@sportive.test",
     "phone": "010-1234-0001", "role": "USER", "status": "ACTIVE", "createdAt": "2026-11-01T00:00:00Z"
@@ -121,6 +128,14 @@ Spring Boot 백엔드(`backend/`)의 REST API. 코드 기준으로 작성했고,
 | 401 `INVALID_CREDENTIALS` | 아이디가 없거나 비밀번호가 틀림 (어느 쪽인지 알려주지 않는다), 탈퇴 회원 |
 | 423 `LOGIN_LOCKED` | 5회 연속 실패 후 10분 이내 |
 | 403 `MEMBER_SUSPENDED` | 정지 회원 (비밀번호가 맞을 때만 알려준다) |
+
+### POST /auth/refresh
+
+본문 없이 호출한다. `sportive_rt` 쿠키를 읽어 회전하고 로그인과 같은 형식(`accessToken`, `expiresIn`, `member`)과 새 쿠키를 돌려준다.
+
+| 오류 | 언제 |
+|---|---|
+| 401 `REFRESH_TOKEN_INVALID` | 쿠키 없음, 모르는 토큰, 만료(14일), 로그아웃으로 폐기, **이미 쓴 토큰 재사용**(→ 그 회원 토큰 전부 폐기), 정지 · 탈퇴 회원. 응답에서 쿠키도 지운다 |
 
 ### GET /auth/check-id
 
@@ -302,6 +317,16 @@ Spring Boot 백엔드(`backend/`)의 REST API. 코드 기준으로 작성했고,
 ## 5. 주문·결제
 
 모두 **회원** 권한. 주문 흐름: `주문서 미리보기 → 주문 생성(ORDERED) → 결제(PAID) → 관리자 배송 처리 → 구매 확정`.
+
+**자동 처리 (BR-027, 처리 주체 `SYSTEM` 으로 상태 이력에 남는다)**
+
+| 배치 | 시각 (서울) | 대상 → 결과 |
+|---|---|---|
+| 미결제 자동 취소 (ORD-008) | 5분마다 | 접수 후 30분이 지난 `ORDERED` · `PAYMENT_FAILED` → `CANCELLED` (결제 전이라 재고 · 쿠폰 · 적립금은 그대로) |
+| 자동 구매 확정 (ORD-007) | 매일 03:00 | 배송 완료 후 7일이 지난 `DELIVERED` → `CONFIRMED` + 구매 적립 1% (회원이 직접 확정할 때와 같음) |
+| Refresh 토큰 정리 | 매일 03:30 | 만료된 지 하루 지난 토큰 삭제 |
+
+환경 변수 `JOBS_ENABLED=false` 면 배치를 모두 끈다 (CI 회귀 테스트 환경).
 
 | 메서드 | 경로 | 설명 | 성공 |
 |---|---|---|---|
@@ -669,7 +694,9 @@ Idempotency-Key: 6f1c2a3e-8b4d-4c2a-9e51-0d7f3b2a1c90
 | 400 | `VALIDATION_ERROR` | 입력값·요청 형식 오류, 필수 헤더 없음 |
 | 400 | `INVALID_CARD` | 테스트 카드번호가 아님 |
 | 400 | `INVALID_PASSWORD` | 현재 비밀번호 틀림 |
-| 401 | `UNAUTHORIZED` | 토큰 없음·만료·잘못됨 |
+| 401 | `UNAUTHORIZED` | 토큰 없음·잘못됨 |
+| 401 | `TOKEN_EXPIRED` | Access 토큰 만료 → `/auth/refresh` |
+| 401 | `REFRESH_TOKEN_INVALID` | Refresh 토큰 없음·만료·폐기·재사용 |
 | 401 | `INVALID_CREDENTIALS` | 로그인 실패 |
 | 403 | `FORBIDDEN` | 권한 없음, 남의 주문·리뷰 |
 | 403 | `MEMBER_SUSPENDED` | 정지 회원 로그인 |

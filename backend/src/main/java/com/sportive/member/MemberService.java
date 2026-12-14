@@ -23,9 +23,11 @@ public class MemberService {
 	private final OrderRepository orderRepository;
 	private final CartItemRepository cartItemRepository;
 	private final PasswordEncoder passwordEncoder;
+	private final com.sportive.security.RefreshTokenService refreshTokenService;
 
 	public MemberService(MemberRepository memberRepository, AddressBookService addressBookService, OrderRepository orderRepository,
-			CartItemRepository cartItemRepository, PasswordEncoder passwordEncoder) {
+			CartItemRepository cartItemRepository, PasswordEncoder passwordEncoder, com.sportive.security.RefreshTokenService refreshTokenService) {
+		this.refreshTokenService = refreshTokenService;
 		this.memberRepository = memberRepository;
 		this.addressBookService = addressBookService;
 		this.orderRepository = orderRepository;
@@ -80,6 +82,7 @@ public class MemberService {
 			throw ApiException.validation(reason, "next", reason);
 		}
 		m.setPasswordHash(passwordEncoder.encode(next));
+		refreshTokenService.revokeAll(memberId); // 다른 기기의 로그인 유지(Refresh)는 끊는다
 	}
 
 	/** MEM-007: 진행 중 주문이 있으면 탈퇴 불가 */
@@ -90,5 +93,6 @@ public class MemberService {
 		}
 		cartItemRepository.deleteAllOf(memberId);
 		m.setStatus(Member.Status.WITHDRAWN);
+		refreshTokenService.revokeAll(memberId);
 	}
 }

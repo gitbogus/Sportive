@@ -1,6 +1,7 @@
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { authApi } from '../api';
+import { SESSION_EXPIRED_EVENT } from '../api/client';
 import type { Member } from '../types';
 
 interface AuthState {
@@ -8,6 +9,7 @@ interface AuthState {
   ready: boolean;
   login: (loginId: string, password: string) => Promise<Member>;
   logout: () => Promise<void>;
+  logoutAll: () => Promise<void>;
   setMember: (m: Member | null) => void;
 }
 
@@ -26,9 +28,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     authApi
       .me()
       .then(setMember)
-      .catch(() => authApi.logout())
+      // 만료된 토큰은 요청 단계에서 한 번 갱신을 시도한다. 그래도 실패하면 이 기기의 토큰만 지운다
+      .catch(() => authApi.clearLocal())
       .finally(() => setReady(true));
   }, []);
+
+  // Refresh 토큰까지 만료 · 폐기되면 로그아웃 상태로
+  useEffect(() => {
+    const onExpired = () => {
+      qc.clear();
+      setMember(null);
+    };
+    window.addEventListener(SESSION_EXPIRED_EVENT, onExpired);
+    return () => window.removeEventListener(SESSION_EXPIRED_EVENT, onExpired);
+  }, [qc]);
 
   const login = useCallback(
     async (loginId: string, password: string) => {
@@ -46,7 +59,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setMember(null);
   }, [qc]);
 
-  const value = useMemo(() => ({ member, ready, login, logout, setMember }), [member, ready, login, logout]);
+  const logoutAll = useCallback(async () => {
+    await authApi.logoutAll();
+    qc.clear();
+    setMember(null);
+  }, [qc]);
+
+  const value = useMemo(() => ({ member, ready, login, logout, logoutAll, setMember }), [member, ready, login, logout, logoutAll]);
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 

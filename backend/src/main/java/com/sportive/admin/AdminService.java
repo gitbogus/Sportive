@@ -57,10 +57,14 @@ public class AdminService {
 	private final com.sportive.board.InquiryRepository inquiryRepository;
 	private final com.sportive.restock.RestockService restockService;
 
+	private final com.sportive.security.RefreshTokenService refreshTokenService;
+
 	public AdminService(AdminQueryDao queryDao, ProductQueryDao productQueryDao, ProductRepository productRepository,
 			ProductOptionRepository optionRepository, InventoryHistoryRepository historyRepository, CategoryService categoryService,
 			OrderRepository orderRepository, OrderMapper orderMapper, MemberRepository memberRepository,
-			com.sportive.board.InquiryRepository inquiryRepository, com.sportive.restock.RestockService restockService) {
+			com.sportive.board.InquiryRepository inquiryRepository, com.sportive.restock.RestockService restockService,
+			com.sportive.security.RefreshTokenService refreshTokenService) {
+		this.refreshTokenService = refreshTokenService;
 		this.queryDao = queryDao;
 		this.productQueryDao = productQueryDao;
 		this.productRepository = productRepository;
@@ -222,6 +226,9 @@ public class AdminService {
 			throw ApiException.conflict("INVALID_MEMBER_STATUS", "본인 계정의 상태는 변경할 수 없습니다.");
 		}
 		m.setStatus(status);
+		if (status != Member.Status.ACTIVE) {
+			refreshTokenService.revokeAll(memberId); // 정지 · 탈퇴 처리된 회원은 토큰 갱신도 막는다
+		}
 	}
 
 	// ── A-006 매출 ──

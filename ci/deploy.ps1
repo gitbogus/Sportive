@@ -45,6 +45,8 @@ $env:BUILD_ID = 'dontKillMe'
 $env:DB_URL = "jdbc:postgresql://${DbHost}:${DbPort}/${DbName}"
 $env:SERVER_PORT = "$BackendPort"
 $env:SEED_ENABLED = 'true'
+# 회귀 테스트 중 데이터가 저절로 바뀌지 않도록 배치(미결제 자동 취소 · 자동 구매 확정 · 적립금 소멸)는 끈다
+$env:JOBS_ENABLED = 'false'
 
 function Start-Detached([string]$name, [string]$commandLine, [string]$workDir) {
     $log = "$DeployDir\logs\$name.log"

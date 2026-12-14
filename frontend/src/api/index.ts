@@ -45,14 +45,21 @@ const productParams = (q: ProductQuery) => ({ ...q, brand: q.brands?.join(','), 
 // ── 인증·회원 ──
 export const authApi = {
   login: async (loginId: string, password: string) => {
-    const res = await data(http.post<{ accessToken: string; member: Member }>('/auth/login', { loginId, password }));
+    const res = await data(http.post<{ accessToken: string; expiresIn: number; member: Member }>('/auth/login', { loginId, password }));
     localStorage.setItem(TOKEN_KEY, res.accessToken);
     return res.member;
   },
+  /** 이 기기 로그아웃: 서버의 Refresh 토큰 폐기 + 쿠키 삭제 */
   logout: async () => {
     await http.post('/auth/logout').catch(() => undefined);
     localStorage.removeItem(TOKEN_KEY);
   },
+  /** 모든 기기에서 로그아웃 (MEM-004) */
+  logoutAll: async () => {
+    await http.post('/auth/logout-all');
+    localStorage.removeItem(TOKEN_KEY);
+  },
+  clearLocal: () => localStorage.removeItem(TOKEN_KEY),
   hasToken: () => !!localStorage.getItem(TOKEN_KEY),
   me: () => data(http.get<Member>('/members/me')),
   checkLoginId: (loginId: string) => data(http.get<{ available: boolean }>('/auth/check-id', { params: { loginId } })),

@@ -32,7 +32,9 @@ sportive:
   jwt:
     # 운영에서는 반드시 환경변수 JWT_SECRET 으로 교체 (32바이트 이상)
     secret: ${JWT_SECRET:sportive-local-dev-secret-key-change-me-0123456789}
-    access-token-minutes: 120
+    # BR-026: Access 30분, Refresh 14일 (회전)
+    access-token-minutes: ${JWT_ACCESS_MINUTES:30}
+    refresh-token-days: 14
   # 빈 DB에 테스트용 시드 데이터(상품·회원·주문)를 넣는다
   seed:
     enabled: ${SEED_ENABLED:true}

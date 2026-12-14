@@ -1,4 +1,5 @@
-// [1/3] 웹사이트 배포: 소스 받기 → 백엔드·프론트엔드 빌드 → CI DB 초기화 → 배포(4173/8090)
+// [1/3] 웹사이트 배포: 소스 받기 → 백엔드·프론트엔드 빌드 → 단위·통합 테스트(JUnit) → CI DB 초기화 → 배포(4173/8090)
+// 단위·통합 테스트가 하나라도 실패하면 배포하지 않는다.
 // 성공하면 2-API-Test 를 같은 커밋으로 실행한다.
 // 사전 준비: Jenkins Credentials 의 Secret text 'sportive-db-password'. 설명은 ci/README.md
 pipeline {
@@ -28,6 +29,8 @@ pipeline {
         BACKEND_PORT  = '8090'
         FRONTEND_PORT = '4173'
         CI_DB         = 'sportive_ci'
+        // 통합 테스트 전용 DB (Docker 가 없으므로 Testcontainers 대신 로컬 PostgreSQL). 실행마다 지우고 새로 만든다
+        TEST_DB_URL   = 'jdbc:postgresql://localhost:5432/sportive_ci_test'
         DB_PASSWORD   = credentials('sportive-db-password')
         GRADLE_USER_HOME = "${env.JENKINS_HOME}\\tools-cache\\gradle"
         PATH = "C:\\Program Files\\nodejs;C:\\Program Files\\Git\\cmd;${env.PATH}"
@@ -64,6 +67,20 @@ pipeline {
             }
         }
 
+        stage('Unit Test') {
+            steps {
+                dir('backend') {
+                    bat 'gradlew.bat test --no-daemon --console=plain'
+                }
+            }
+            post {
+                always {
+                    junit testResults: 'backend/build/test-results/test/*.xml', allowEmptyResults: false
+                    archiveArtifacts artifacts: 'backend/build/reports/tests/test/**', allowEmptyArchive: true
+                }
+            }
+        }
+
         stage('Reset DB') {
             when { expression { params.RESET_DB } }
             steps {
@@ -94,7 +111,7 @@ pipeline {
             }
         }
         failure {
-            echo '빌드 또는 배포 실패: 콘솔 로그와 산출물 reports/backend.log 를 확인하세요. 테스트는 실행하지 않습니다.'
+            echo '빌드 · 단위 테스트 · 배포 중 실패: 테스트 결과(Test Result)와 콘솔 로그, 산출물 reports/backend.log 를 확인하세요. 배포와 API · UI 테스트는 실행하지 않습니다.'
         }
     }
 }

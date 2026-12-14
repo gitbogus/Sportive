@@ -55,7 +55,7 @@ psql -U postgres -c "DROP DATABASE sportive;" -c "CREATE DATABASE sportive ENCOD
 
 ## API 테스트 (Postman)
 
-[`../postman/Sportive.postman_collection.json`](../postman/Sportive.postman_collection.json) — 요청 198개, 검사 468개.
+[`../postman/Sportive.postman_collection.json`](../postman/Sportive.postman_collection.json) — 요청 207개, 검사 494개.
 
 1. Postman 데스크톱 앱에서 **Import** 로 위 파일을 연다 (localhost 를 부르므로 웹 Postman 은 Desktop Agent 가 필요하다).
 2. 백엔드를 실행한 상태에서 `Sportive` 컬렉션을 **Run** 한다. 순서를 바꾸지 말 것 — 앞 요청이 저장한 토큰·주문번호·결제 ID 를 뒤 요청이 쓴다.
@@ -74,21 +74,53 @@ psql -U postgres -c "DROP DATABASE sportive;" -c "CREATE DATABASE sportive ENCOD
 | 11. 재입고 알림 | 재고 있는 옵션 신청 409, 품절 옵션 신청·중복 신청(같은 신청), 관리자 재고 관리 대기 인원, 재고 0 → 입고 시 알림 생성·신청 완료, 다시 입고돼도 알림 1건, 알림 읽음·모두 읽음, 남의 알림 404, 신청 취소·중복 취소 404 |
 | 12. 배송지 | 목록(기본 먼저), 기존 기본 배송지 API 호환, 추가·기본 지정 변경, 입력 검증(한글 이름·연락처·우편번호), 수정, 기본 배송지 삭제 시 다른 배송지가 기본, 남의 배송지 404, 10개 제한 |
 | 13. 배송 일괄 변경 | 결제 완료·미결제·없는 주문을 섞어 일괄 변경 → 성공·실패(사유) 집계, 허용되지 않는 상태·빈 목록 400, 일반 회원 403, 배송 중·배송 완료로 이어서 변경 |
-| 14. 정리 | 테스트 리뷰 삭제 |
+| 14. 토큰 갱신 | 로그인 시 Refresh 쿠키(HttpOnly · 경로 한정), 갱신 · 회전, 새 Access 토큰으로 조회, 이전 토큰 재사용 401 → 최신 토큰까지 폐기, 위조 토큰 401, 로그아웃 후 갱신 401 |
+| 15. 정리 | 테스트 리뷰 삭제 |
 
 여러 번 실행해도 된다: 만든 주문은 취소·환불되어 재고가 원래대로 돌아오고, 리뷰는 마지막에 지운다. 실행할 때마다 환불 완료 주문 2건과 1:1 문의 1건이 남는다.
 주의: 관리자 재고 조정(`PATCH /admin/inventory/{optionId}`)의 `quantity` 는 변경량이 아니라 **바꿀 재고 값**이다.
+
+## 단위 · 통합 테스트 (JUnit)
+
+```powershell
+# 단위 테스트만 (DB 불필요)
+.\gradlew.bat test -PunitOnly
+
+# 전체: Docker 가 있으면 Testcontainers(PostgreSQL 16)가 자동으로 뜬다
+.\gradlew.bat test
+
+# Docker 가 없으면 로컬 PostgreSQL 의 테스트 전용 DB 를 쓴다 (이름이 _test 로 끝나야 하고, 실행마다 지우고 새로 만든다)
+$env:TEST_DB_URL = 'jdbc:postgresql://localhost:5432/sportive_test'; $env:DB_PASSWORD = '<postgres 비밀번호>'
+.\gradlew.bat test
+```
+
+결과: `build/reports/tests/test/index.html`. 테스트 224개 (단위 206 · 통합 18).
+
+| 구분 | 클래스 | 확인 내용 |
+|---|---|---|
+| 단위 | `RulesTest` | 배송비 경계값(49,999 / 50,000원), 아이디 · 비밀번호 · 받는 분(한글) · 연락처 · 우편번호 검증, LIKE 이스케이프 |
+| 단위 | `OrderStatusTransitionTest` | 주문 상태 전이표 9 × 9 = 81 조합 전체, 종료 상태, 진행 중 상태 |
+| 단위 | `CouponDiscountTest` · `PointRulesTest` · `OrderAmountsTest` | 정액 · 정률 · 최대 할인, 적립금 사용 한도 · 1% 적립, 주문 금액(할인 전 금액으로 배송비) |
+| 단위 | `OrderAutoRulesTest` | 스케줄러 시간 경계: 29분 59초 유지 / 30분 취소, 6일 23시간 59분 유지 / 7일 확정 |
+| 단위 | `JwtProviderTest` | Access 토큰 30분 만료 경계, 위조 · 변조 토큰 |
+| 단위 (Mockito) | `AuthServiceTest` | 5회 실패 시 10분 잠금, 잠금 중 · 정지 · 탈퇴 로그인 |
+| 통합 | `MigrationIT` | 빈 DB 에 Flyway V1~V7 적용 + JPA 매핑 검증 |
+| 통합 · 동시성 | `PaymentConcurrencyIT` | 재고 1개에 10명 동시 결제 → 성공 1(초과 판매 0), 같은 쿠폰 주문 2개 동시 결제 → 1개만, 같은 멱등성 키 5번 동시 → 결제 1건 |
+| 통합 | `RefreshTokenIT` | 실제 HTTP: 쿠키 속성, 회전, 재사용 탐지(전부 폐기), Access 만료 `TOKEN_EXPIRED` → 갱신, 14일 만료, 로그아웃 · 전체 로그아웃, 정지 회원, 비밀번호 변경 |
+| 통합 | `OrderAutoIT` · `ScheduledJobsIT` | 고정 시계로 자동 취소 · 자동 구매 확정 경계와 적립, 결제된 주문 제외, 배치 시각 등록 |
+
+시간은 `Clock` 빈으로 얻으므로 테스트는 `MutableClock` 으로 시각을 고정 · 이동해 경계를 확인한다.
 
 ## 구조 (`com.sportive`)
 
 | 패키지 | 내용 |
 |---|---|
 | `common` | 오류 응답(`ApiException`, `GlobalExceptionHandler`), 업무 규칙·검증(`Rules`), 페이지 응답 |
-| `security` | JWT 발급·검증, 인증 필터, 권한 설정 (`/admin/**`는 ADMIN만) |
+| `security` | Access 토큰(JWT 30분) 발급·검증, Refresh 토큰(14일, 회전·재사용 탐지), 인증 필터, 권한 설정 (`/admin/**`는 ADMIN만) |
 | `member` | 로그인(5회 실패 시 10분 잠금), 회원가입, 내 정보·주소·비밀번호·탈퇴 |
 | `product` | 카테고리, 상품 검색(필터·정렬·페이지), 상세, 공개 리뷰 |
 | `cart` | 장바구니 (옵션당 최대 99개, 최대 50품목, 재고 검사) |
-| `order` | 주문 생성(금액은 서버 계산), 결제(멱등성 키), 취소·환불, 구매 확정, 상태 전이 |
+| `order` | 주문 생성(금액은 서버 계산), 결제(멱등성 키), 취소·환불, 구매 확정, 상태 전이, 자동 처리(미결제 30분 취소 · 배송 완료 7일 구매 확정) |
 | `inventory` | 재고 차감·복원(옵션 ID 순 행 잠금)과 재고 이력 |
 | `review` | 구매 확정 상품 리뷰 작성·수정·삭제, 관리자 숨김 |
 | `board` | 공지사항, 1:1 문의 |

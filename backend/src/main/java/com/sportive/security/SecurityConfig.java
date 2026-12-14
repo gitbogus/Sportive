@@ -29,14 +29,20 @@ public class SecurityConfig {
 				.logout(l -> l.disable())
 				.sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
 				.authorizeHttpRequests(a -> a
-						.requestMatchers(HttpMethod.POST, "/auth/login", "/auth/signup", "/auth/logout").permitAll()
+						.requestMatchers(HttpMethod.POST, "/auth/login", "/auth/signup", "/auth/logout", "/auth/refresh").permitAll()
 						.requestMatchers(HttpMethod.GET, "/auth/check-id", "/categories", "/brands", "/products", "/products/**", "/notices")
 						.permitAll()
 						.requestMatchers("/error").permitAll()
 						.requestMatchers("/admin/**").hasRole("ADMIN")
 						.anyRequest().authenticated())
 				.exceptionHandling(e -> e
-						.authenticationEntryPoint((req, res, ex) -> writeError(res, 401, "UNAUTHORIZED", "로그인이 필요합니다."))
+						.authenticationEntryPoint((req, res, ex) -> {
+							if (Boolean.TRUE.equals(req.getAttribute(JwtAuthFilter.TOKEN_EXPIRED_ATTR))) {
+								writeError(res, 401, "TOKEN_EXPIRED", "로그인 시간이 만료되었습니다.");
+							} else {
+								writeError(res, 401, "UNAUTHORIZED", "로그인이 필요합니다.");
+							}
+						})
 						.accessDeniedHandler((req, res, ex) -> writeError(res, 403, "FORBIDDEN", "접근 권한이 없습니다.")))
 				.addFilterBefore(new JwtAuthFilter(jwtProvider, memberRepository), UsernamePasswordAuthenticationFilter.class);
 		return http.build();

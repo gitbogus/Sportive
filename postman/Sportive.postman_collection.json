@@ -248,6 +248,22 @@
     {
       "key": "bulkPayKey",
       "value": ""
+    },
+    {
+      "key": "rtOld",
+      "value": ""
+    },
+    {
+      "key": "rtNew",
+      "value": ""
+    },
+    {
+      "key": "rtAccess",
+      "value": ""
+    },
+    {
+      "key": "rtLogout",
+      "value": ""
     }
   ],
   "event": [
@@ -10413,7 +10429,432 @@
       ]
     },
     {
-      "name": "14. 정리",
+      "name": "14. 토큰 갱신",
+      "description": "MEM-011 · MEM-004 · BR-026: Refresh 토큰 회전 · 재사용 탐지 · 로그아웃. Access 토큰 만료(TOKEN_EXPIRED)는 JUnit 통합 테스트(RefreshTokenIT)에서 고정 시계로 확인한다.",
+      "item": [
+        {
+          "name": "로그인 - Access 토큰 + Refresh 쿠키",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200, Access 토큰 30분, 본문에 Refresh 토큰 없음', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  const b = pm.response.json();",
+                  "  pm.expect(b.accessToken).to.be.a('string');",
+                  "  pm.expect(b.expiresIn).to.eql(1800);",
+                  "  pm.expect(b).to.not.have.property('refreshToken');",
+                  "});",
+                  "const sc = pm.response.headers.all().filter(h => h.key.toLowerCase() === 'set-cookie').map(h => h.value).find(v => v.startsWith('sportive_rt='));",
+                  "pm.test('Refresh 토큰은 HttpOnly 쿠키 (인증 API 경로 한정)', () => {",
+                  "  pm.expect(sc, 'Set-Cookie sportive_rt').to.be.a('string');",
+                  "  pm.expect(sc).to.include('HttpOnly').and.include('Path=/api/v1/auth');",
+                  "});",
+                  "pm.collectionVariables.set('rtOld', sc.substring('sportive_rt='.length, sc.indexOf(';')));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "login"
+              ]
+            },
+            "description": "MEM-011 · BR-026. Refresh 토큰은 JS 에서 읽을 수 없는 HttpOnly 쿠키로만 받는다.",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"loginId\": \"user2\",\n  \"password\": \"{{password}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "토큰 갱신 - 새 Access 토큰 + Refresh 회전",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 새 Access 토큰', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().accessToken).to.be.a('string');",
+                  "  pm.expect(pm.response.json().member.loginId).to.eql('user2');",
+                  "  pm.collectionVariables.set('rtAccess', pm.response.json().accessToken);",
+                  "});",
+                  "const sc = pm.response.headers.all().filter(h => h.key.toLowerCase() === 'set-cookie').map(h => h.value).find(v => v.startsWith('sportive_rt='));",
+                  "pm.test('Refresh 토큰은 HttpOnly 쿠키 (인증 API 경로 한정)', () => {",
+                  "  pm.expect(sc, 'Set-Cookie sportive_rt').to.be.a('string');",
+                  "  pm.expect(sc).to.include('HttpOnly').and.include('Path=/api/v1/auth');",
+                  "});",
+                  "pm.collectionVariables.set('rtNew', sc.substring('sportive_rt='.length, sc.indexOf(';')));",
+                  "pm.test('Refresh 토큰이 새 값으로 바뀜 (회전)', () => pm.expect(pm.collectionVariables.get('rtNew')).to.not.eql(pm.collectionVariables.get('rtOld')));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Cookie",
+                "value": "sportive_rt={{rtOld}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/refresh",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "refresh"
+              ]
+            },
+            "description": "",
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          }
+        },
+        {
+          "name": "새 Access 토큰으로 내 정보",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().loginId).to.eql('user2');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/members/me",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "members",
+                "me"
+              ]
+            },
+            "description": "",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{rtAccess}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "이전 Refresh 토큰 재사용 (오류)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('401 REFRESH_TOKEN_INVALID', () => {",
+                  "  pm.response.to.have.status(401);",
+                  "  pm.expect(pm.response.json().code).to.eql('REFRESH_TOKEN_INVALID');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Cookie",
+                "value": "sportive_rt={{rtOld}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/refresh",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "refresh"
+              ]
+            },
+            "description": "이미 쓴 토큰이 다시 오면 탈취로 보고 그 회원의 Refresh 토큰을 모두 폐기한다.",
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          }
+        },
+        {
+          "name": "재사용 탐지 후 최신 Refresh 토큰도 폐기됨 (오류)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('401 REFRESH_TOKEN_INVALID', () => {",
+                  "  pm.response.to.have.status(401);",
+                  "  pm.expect(pm.response.json().code).to.eql('REFRESH_TOKEN_INVALID');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Cookie",
+                "value": "sportive_rt={{rtNew}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/refresh",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "refresh"
+              ]
+            },
+            "description": "",
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          }
+        },
+        {
+          "name": "위조 Access 토큰 (오류)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('401 UNAUTHORIZED (만료가 아닌 위조는 TOKEN_EXPIRED 아님)', () => {",
+                  "  pm.response.to.have.status(401);",
+                  "  pm.expect(pm.response.json().code).to.eql('UNAUTHORIZED');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/members/me",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "members",
+                "me"
+              ]
+            },
+            "description": "",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "abc.def.ghi",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "다시 로그인",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));",
+                  "const sc = pm.response.headers.all().filter(h => h.key.toLowerCase() === 'set-cookie').map(h => h.value).find(v => v.startsWith('sportive_rt='));",
+                  "pm.test('Refresh 토큰은 HttpOnly 쿠키 (인증 API 경로 한정)', () => {",
+                  "  pm.expect(sc, 'Set-Cookie sportive_rt').to.be.a('string');",
+                  "  pm.expect(sc).to.include('HttpOnly').and.include('Path=/api/v1/auth');",
+                  "});",
+                  "pm.collectionVariables.set('rtLogout', sc.substring('sportive_rt='.length, sc.indexOf(';')));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "login"
+              ]
+            },
+            "description": "",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"loginId\": \"user2\",\n  \"password\": \"{{password}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "로그아웃 - Refresh 토큰 폐기",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('204, 쿠키 삭제', () => {",
+                  "  pm.response.to.have.status(204);",
+                  "  const sc = pm.response.headers.all().filter(h => h.key.toLowerCase() === 'set-cookie').map(h => h.value).find(v => v.startsWith('sportive_rt='));",
+                  "  pm.expect(sc).to.include('Max-Age=0');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Cookie",
+                "value": "sportive_rt={{rtLogout}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/logout",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "logout"
+              ]
+            },
+            "description": "",
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          }
+        },
+        {
+          "name": "로그아웃한 Refresh 토큰으로 갱신 (오류)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('401 REFRESH_TOKEN_INVALID', () => {",
+                  "  pm.response.to.have.status(401);",
+                  "  pm.expect(pm.response.json().code).to.eql('REFRESH_TOKEN_INVALID');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Cookie",
+                "value": "sportive_rt={{rtLogout}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/refresh",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "refresh"
+              ]
+            },
+            "description": "",
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          }
+        }
+      ]
+    },
+    {
+      "name": "15. 정리",
       "description": "테스트로 만든 리뷰를 지워 다음 실행에서도 같은 상품에 리뷰를 쓸 수 있게 한다",
       "item": [
         {

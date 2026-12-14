@@ -24,7 +24,8 @@ public final class MemberDtos {
 	public record LoginRequest(String loginId, String password) {
 	}
 
-	public record LoginResponse(String accessToken, MemberDto member) {
+	/** expiresIn: Access 토큰 수명(초). Refresh 토큰은 본문이 아니라 HttpOnly 쿠키로 내려간다 */
+	public record LoginResponse(String accessToken, long expiresIn, MemberDto member) {
 	}
 
 	public record SignupRequest(String loginId, String password, String name, String email, String phone) {

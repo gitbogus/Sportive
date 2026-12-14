@@ -9,10 +9,12 @@ Jenkins 의 `Sportive` 폴더에 파이프라인 3개가 있고, 앞 파이프�
 
 | 파이프라인 | 정의 파일 | 단계 | 다음으로 넘어가는 조건 |
 |---|---|---|---|
-| **1-Deploy** 웹사이트 배포 | [`jenkins/1-deploy.Jenkinsfile`](jenkins/1-deploy.Jenkinsfile) | Checkout → Build(백엔드 `bootJar` / 프론트엔드 `npm run build` 병렬) → Reset DB → Deploy(복사·실행·상태 확인) | 성공하면 2-API-Test 실행. 실패하면 테스트하지 않음 |
-| **2-API-Test** API 회귀 테스트 | [`jenkins/2-api-test.Jenkinsfile`](jenkins/2-api-test.Jenkinsfile) | Checkout(배포한 커밋) → 배포 확인 → Newman(요청 198개) | 성공 또는 실패한 테스트가 있어도(UNSTABLE) 3-UI-Test 실행 |
-| **3-UI-Test** UI E2E 테스트 | [`jenkins/3-ui-test.Jenkinsfile`](jenkins/3-ui-test.Jenkinsfile) | Checkout(배포한 커밋) → 배포 확인 → Playwright TC-001~010, TC-301·302·305·306·309 | - |
+| **1-Deploy** 웹사이트 배포 | [`jenkins/1-deploy.Jenkinsfile`](jenkins/1-deploy.Jenkinsfile) | Checkout → Build(백엔드 `bootJar` / 프론트엔드 `npm run build` 병렬) → **Unit Test**(JUnit 단위 · 통합 224개) → Reset DB → Deploy(복사·실행·상태 확인) | 성공하면 2-API-Test 실행. 단위 테스트 · 빌드 · 배포가 실패하면 배포 · 테스트하지 않음 |
+| **2-API-Test** API 회귀 테스트 | [`jenkins/2-api-test.Jenkinsfile`](jenkins/2-api-test.Jenkinsfile) | Checkout(배포한 커밋) → 배포 확인 → Newman(요청 207개) | 성공 또는 실패한 테스트가 있어도(UNSTABLE) 3-UI-Test 실행 |
+| **3-UI-Test** UI E2E 테스트 | [`jenkins/3-ui-test.Jenkinsfile`](jenkins/3-ui-test.Jenkinsfile) | Checkout(배포한 커밋) → 배포 확인 → Playwright TC-001~010, TC-301·302·305·306·308·309 | - |
 
+- **단위 · 통합 테스트**: 1-Deploy 의 Unit Test 단계가 `gradlew test` 를 실행하고 결과를 Jenkins 테스트 결과(JUnit)로 보여 준다. 하나라도 실패하면 배포하지 않는다. Jenkins PC 에 Docker 가 없어 Testcontainers 대신 로컬 PostgreSQL 의 `sportive_ci_test` DB 를 매번 지우고 새로 만들어 쓴다 (`TEST_DB_URL`).
+- **배치 끄기**: 배포한 CI 서버는 `JOBS_ENABLED=false` 로 실행해 미결제 자동 취소 · 자동 구매 확정이 테스트 데이터를 바꾸지 않게 한다 (배치 로직은 JUnit 에서 고정 시계로 확인).
 - **회귀 테스트**: 1-Deploy 가 매번 CI 전용 DB(`sportive_ci`)를 지우고 시드 데이터로 다시 시작하므로, 이전 빌드나 개발 DB 상태에 영향을 받지 않는다.
 - **E2E 테스트**: 실제 배포된 화면(4173)과 API(8090)에 대해 화면 → API → DB 까지 확인한다.
 - **같은 커밋 보장**: 1-Deploy 가 배포한 커밋을 `SOURCE_COMMIT` 파라미터로 넘겨, 테스트 코드도 그 커밋 기준으로 실행한다.

@@ -336,7 +336,7 @@ function ReviewsPanel() {
 }
 
 function ProfilePanel() {
-  const { member, setMember, logout } = useAuth();
+  const { member, setMember, logout, logoutAll } = useAuth();
   const toast = useToast();
   const navigate = useNavigate();
   const address = useQuery({ queryKey: ['my-address'], queryFn: authApi.myAddress });
@@ -369,11 +369,22 @@ function ProfilePanel() {
   });
   const changePw = useMutation({
     mutationFn: () => authApi.changePassword(pw.current, pw.next),
-    onSuccess: () => {
+    // 비밀번호를 바꾸면 모든 기기의 로그인 유지가 끊기므로 이 기기도 다시 로그인한다
+    onSuccess: async () => {
       setPw({ current: '', next: '', confirm: '' });
-      toast('비밀번호가 변경되었습니다.');
+      await logout();
+      toast('비밀번호가 변경되었습니다. 새 비밀번호로 다시 로그인해 주세요.');
+      navigate('/login');
     },
     onError: (e) => (isApiError(e) && e.errors ? setPwErrors(Object.fromEntries(e.errors.map((x) => [x.field, x.reason]))) : toast(errorMessage(e), 'error')),
+  });
+  const signOutAll = useMutation({
+    mutationFn: logoutAll,
+    onSuccess: () => {
+      toast('모든 기기에서 로그아웃했습니다.');
+      navigate('/login');
+    },
+    onError: (e) => toast(errorMessage(e), 'error'),
   });
   const withdraw = useMutation({
     mutationFn: authApi.withdraw,
@@ -461,6 +472,16 @@ function ProfilePanel() {
           비밀번호 변경
         </button>
       </form>
+
+      <div className="form-section">
+        <h2 style={{ marginBottom: 8 }}>로그인 기기 관리</h2>
+        <p className="muted" style={{ margin: '0 0 12px' }}>
+          다른 PC · 휴대폰에 로그인된 상태를 모두 끝냅니다. 이 기기도 로그아웃됩니다.
+        </p>
+        <button type="button" className="btn btn--secondary btn--sm" disabled={signOutAll.isPending} onClick={() => window.confirm('모든 기기에서 로그아웃할까요?') && signOutAll.mutate()} data-testid="mypage-logout-all-btn">
+          모든 기기에서 로그아웃
+        </button>
+      </div>
 
       <div className="form-section">
         <h2 style={{ marginBottom: 8 }}>회원 탈퇴</h2>

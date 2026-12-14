@@ -22,9 +22,16 @@ public class AuthService {
 	private final JwtProvider jwtProvider;
 	private final com.sportive.coupon.CouponService couponService;
 	private final com.sportive.point.PointService pointService;
+	private final com.sportive.security.RefreshTokenService refreshTokenService;
+
+	/** 로그인 · 갱신 결과: 응답 본문과 쿠키로 보낼 Refresh 토큰 원문 */
+	public record Session(LoginResponse body, String refreshToken) {
+	}
 
 	public AuthService(MemberRepository memberRepository, PasswordEncoder passwordEncoder, JwtProvider jwtProvider,
-			com.sportive.coupon.CouponService couponService, com.sportive.point.PointService pointService) {
+			com.sportive.coupon.CouponService couponService, com.sportive.point.PointService pointService,
+			com.sportive.security.RefreshTokenService refreshTokenService) {
+		this.refreshTokenService = refreshTokenService;
 		this.couponService = couponService;
 		this.pointService = pointService;
 		this.memberRepository = memberRepository;
@@ -37,7 +44,7 @@ public class AuthService {
 	 * 실패 횟수는 예외를 던져도 저장해야 하므로 ApiException 에서는 롤백하지 않는다.
 	 */
 	@Transactional(noRollbackFor = ApiException.class)
-	public LoginResponse login(String loginId, String password) {
+	public Session login(String loginId, String password) {
 		ApiException invalid = new ApiException(HttpStatus.UNAUTHORIZED, "INVALID_CREDENTIALS", "아이디 또는 비밀번호가 올바르지 않습니다.");
 		if (loginId == null || password == null) {
 			throw invalid;
@@ -62,7 +69,19 @@ public class AuthService {
 		}
 		m.setFailCount(0);
 		m.setLockedUntil(null);
-		return new LoginResponse(jwtProvider.issue(m.getId()), MemberDto.from(m));
+		return session(m, refreshTokenService.issue(m.getId()));
+	}
+
+	/** MEM-011: Refresh 토큰으로 Access 토큰 재발급 (Refresh 도 회전) */
+	@Transactional(noRollbackFor = ApiException.class)
+	public Session refresh(String refreshToken) {
+		var rotation = refreshTokenService.rotate(refreshToken);
+		Member m = memberRepository.findById(rotation.memberId()).orElseThrow();
+		return session(m, rotation.refreshToken());
+	}
+
+	private Session session(Member m, String refreshToken) {
+		return new Session(new LoginResponse(jwtProvider.issue(m.getId()), jwtProvider.ttlSeconds(), MemberDto.from(m)), refreshToken);
 	}
 
 	@Transactional(readOnly = true)
