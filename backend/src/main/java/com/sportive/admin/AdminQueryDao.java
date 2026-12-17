@@ -102,8 +102,9 @@ public class AdminQueryDao {
 				      AND ordered_at >= CAST(:from AS date) - interval '1 day' AND ordered_at < CAST(:to AS date) + interval '2 day'
 				    GROUP BY 1
 				), refund AS (
-				    SELECT %s AS day, SUM(o.total_amount) AS amount
+				    SELECT %s AS day, SUM(o.total_amount - COALESCE(c.return_fee, 0)) AS amount
 				    FROM orders o JOIN order_status_history h ON h.order_id = o.order_id AND h.to_status = 'REFUNDED'
+				    LEFT JOIN order_claim c ON c.order_id = o.order_id AND c.type = 'RETURN' AND c.status = 'COMPLETED'
 				    WHERE NOT o.is_test
 				      AND h.changed_at >= CAST(:from AS date) - interval '1 day' AND h.changed_at < CAST(:to AS date) + interval '2 day'
 				    GROUP BY 1

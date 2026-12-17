@@ -11,6 +11,7 @@ const MENU = [
   { to: '/admin/members', label: '회원 관리', id: 'members' },
   { to: '/admin/sales', label: '매출 관리', id: 'sales' },
   { to: '/admin/boards', label: '게시판 관리', id: 'boards' },
+  { to: '/admin/audit-logs', label: '작업 로그', id: 'audit-logs' },
 ];
 
 export default function AdminLayout() {

@@ -46,6 +46,20 @@ public class TestData {
 		return new AuthMember(m.getId(), m.getLoginId(), m.getRole());
 	}
 
+	public AuthMember admin() {
+		String loginId = unique("ad");
+		Member m = memberRepository.save(new Member(loginId, passwordEncoder.encode(PASSWORD), "관리자", loginId + "@it.test", "010-1234-5678", Member.Role.ADMIN));
+		return new AuthMember(m.getId(), m.getLoginId(), m.getRole());
+	}
+
+	/** 같은 상품에 옵션을 하나 더 만든다 (교환 테스트). extraPrice 가 0 이 아니면 가격이 다른 옵션 */
+	public long siblingOption(long optionId, String size, int extraPrice, int stock) {
+		return jdbc.queryForObject("""
+				INSERT INTO product_option (product_id, size, color, extra_price, stock)
+				SELECT product_id, :size, '블랙', :extra, :stock FROM product_option WHERE option_id = :o RETURNING option_id
+				""", new MapSqlParameterSource("o", optionId).addValue("size", size).addValue("extra", extraPrice).addValue("stock", stock), Long.class);
+	}
+
 	/** 판매 중 상품 1개 + 옵션 1개(재고 stock), 옵션 ID 반환 */
 	public long option(int price, int stock) {
 		Long categoryId = jdbc.queryForObject("SELECT min(category_id) FROM category WHERE depth = 2", Map.of(), Long.class);

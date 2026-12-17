@@ -44,6 +44,12 @@ public class ProductController {
 		return productService.suggest(q);
 	}
 
+	/** RCV-002 최근 본 상품: ids=3,1,2 → 그 순서대로 판매 중인 상품만 (최대 20개) */
+	@GetMapping("/products/batch")
+	public List<ProductSummary> batch(@RequestParam(required = false) List<Long> ids) {
+		return productService.onSaleByIds(ids);
+	}
+
 	@GetMapping("/products/{productId}")
 	public ProductDetail detail(@PathVariable Long productId) {
 		return productService.detail(productId);

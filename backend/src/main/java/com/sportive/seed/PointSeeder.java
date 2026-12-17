@@ -45,8 +45,8 @@ public class PointSeeder implements ApplicationRunner {
 			return;
 		}
 		tx.executeWithoutResult(s -> {
-			memberRepository.findByLoginId("user1").ifPresent(m -> pointService.adminAdjust("SYSTEM", m.getId(), 10_000, "샘플 적립금"));
-			memberRepository.findByLoginId("user2").ifPresent(m -> pointService.adminAdjust("SYSTEM", m.getId(), 3_000, "샘플 적립금"));
+			memberRepository.findByLoginId("user1").ifPresent(m -> pointService.adjust("SYSTEM", m.getId(), 10_000, "샘플 적립금"));
+			memberRepository.findByLoginId("user2").ifPresent(m -> pointService.adjust("SYSTEM", m.getId(), 3_000, "샘플 적립금"));
 		});
 		log.info("샘플 적립금 지급 완료");
 	}

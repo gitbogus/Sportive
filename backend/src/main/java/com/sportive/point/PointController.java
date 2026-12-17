@@ -47,6 +47,6 @@ public class PointController {
 
 	@PostMapping("/admin/members/{memberId}/points")
 	public PointSummary adjust(@AuthenticationPrincipal AuthMember admin, @PathVariable Long memberId, @RequestBody AdminPointRequest req) {
-		return pointService.adminAdjust(admin.loginId(), memberId, req.amount(), req.memo());
+		return pointService.adminAdjust(admin, memberId, req.amount(), req.memo());
 	}
 }

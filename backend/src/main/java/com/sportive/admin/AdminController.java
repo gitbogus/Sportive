@@ -82,8 +82,9 @@ public class AdminController {
 	}
 
 	@PatchMapping("/products/{productId}")
-	public ResponseEntity<Void> setProductStatus(@PathVariable Long productId, @RequestBody ProductStatusRequest req) {
-		adminService.setProductStatus(productId, req.status());
+	public ResponseEntity<Void> setProductStatus(@AuthenticationPrincipal AuthMember admin, @PathVariable Long productId,
+			@RequestBody ProductStatusRequest req) {
+		adminService.setProductStatus(admin, productId, req.status());
 		return ResponseEntity.noContent().build();
 	}
 

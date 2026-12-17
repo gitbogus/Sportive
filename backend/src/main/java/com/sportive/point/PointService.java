@@ -1,11 +1,14 @@
 package com.sportive.point;
 
+import com.sportive.audit.AuditLogService;
+import com.sportive.audit.AuditLogService.TargetType;
 import com.sportive.common.ApiException;
 import com.sportive.common.PageResponse;
 import com.sportive.common.Rules;
 import com.sportive.order.Order;
 import com.sportive.point.PointDtos.PointHistoryDto;
 import com.sportive.point.PointDtos.PointSummary;
+import com.sportive.security.AuthMember;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
@@ -40,9 +43,11 @@ public class PointService {
 	public static final int MAX_ADMIN_AMOUNT = 1_000_000;
 
 	private final NamedParameterJdbcTemplate jdbc;
+	private final AuditLogService audit;
 
-	public PointService(NamedParameterJdbcTemplate jdbc) {
+	public PointService(NamedParameterJdbcTemplate jdbc, AuditLogService audit) {
 		this.jdbc = jdbc;
+		this.audit = audit;
 	}
 
 	/** BR-015: (상품 합계 + 배송비 − 쿠폰 할인) − 1,000원까지, 100원 단위. 보유 1,000원 미만이면 0 */
@@ -213,8 +218,18 @@ public class PointService {
 
 	// ───────────────────────── 관리자 ─────────────────────────
 
-	/** PNT-004: 지급(양수) · 회수(음수). 회수는 잔액까지만 */
-	public PointSummary adminAdjust(String adminLoginId, Long memberId, Integer amount, String rawMemo) {
+	/** PNT-004: 관리자 지급(양수) · 회수(음수). 작업 로그(BR-032)를 남긴다 */
+	public PointSummary adminAdjust(AuthMember admin, Long memberId, Integer amount, String rawMemo) {
+		int before = balance(memberId);
+		PointSummary after = adjust(admin.loginId(), memberId, amount, rawMemo);
+		audit.record(admin, amount > 0 ? "POINT_GRANT" : "POINT_REVOKE", TargetType.POINT, memberId,
+				(amount > 0 ? "적립금 지급 " : "적립금 회수 ") + String.format("%,d", Math.abs(amount)) + "원 — " + Rules.trim(rawMemo),
+				Map.of("balance", before), Map.of("balance", after.balance(), "amount", amount));
+		return after;
+	}
+
+	/** 지급(양수) · 회수(음수). 회수는 잔액까지만. 샘플 데이터 지급(by = SYSTEM)도 이 메서드를 쓴다 */
+	public PointSummary adjust(String adminLoginId, Long memberId, Integer amount, String rawMemo) {
 		String memo = Rules.trim(rawMemo);
 		Rules.errors()
 				.require(amount != null && amount != 0 && Math.abs(amount) <= MAX_ADMIN_AMOUNT, "amount",

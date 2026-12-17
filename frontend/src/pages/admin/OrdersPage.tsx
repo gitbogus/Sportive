@@ -1,6 +1,6 @@
-// A-004 주문 관리
+// A-004 주문 관리 — 주문 탭 · 클레임 탭(CLM-002)
 import { useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { adminApi, type BulkStatusResult } from '../../api';
 import { useToast } from '../../hooks/useToast';
@@ -8,6 +8,7 @@ import { EmptyState, ErrorState, PageLoading, Pagination, StatusBadge } from '..
 import { errorMessage } from '../../api/client';
 import { formatDateTime, ORDER_STATUS_LABEL, seoulDateKey, won } from '../../utils/format';
 import { ADMIN_TRANSITIONS } from '../../utils/orderRules';
+import { ClaimsPanel } from './ClaimsPanel';
 import type { Order, OrderStatus } from '../../types';
 
 function OrderDrawer({ order }: { order: Order }) {
@@ -65,7 +66,15 @@ function OrderDrawer({ order }: { order: Order }) {
 
       <p className="field-label">상태 변경 (전이 가능한 다음 상태만 표시)</p>
       {next.length === 0 ? (
-        <p className="muted">관리자가 변경할 수 있는 다음 상태가 없습니다.</p>
+        <p className="muted">
+          {order.status === 'CLAIM_REQUESTED' || order.status === 'RETURNING' ? (
+            <>
+              교환 · 반품 처리 중인 주문입니다. <Link to="/admin/orders?tab=claims">클레임 탭</Link>에서 처리해 주세요.
+            </>
+          ) : (
+            '관리자가 변경할 수 있는 다음 상태가 없습니다.'
+          )}
+        </p>
       ) : (
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 16 }}>
           {next.map((to) => (
@@ -127,7 +136,7 @@ function BulkResult({ result, onClose }: { result: BulkStatusResult; onClose: ()
   );
 }
 
-export default function AdminOrdersPage() {
+function OrdersPanel() {
   const [params] = useSearchParams();
   const today = seoulDateKey(new Date());
   const weekAgo = seoulDateKey(new Date(Date.now() - 6 * 86_400_000));
@@ -170,12 +179,6 @@ export default function AdminOrdersPage() {
 
   return (
     <div>
-      <div className="admin-head">
-        <div>
-          <h1>주문 관리</h1>
-          <p>기본 조회 기간은 최근 7일입니다.</p>
-        </div>
-      </div>
       <form
         className="toolbar-card"
         onSubmit={(e) => {
@@ -293,6 +296,30 @@ export default function AdminOrdersPage() {
           </aside>
         )}
       </div>
+    </div>
+  );
+}
+
+export default function AdminOrdersPage() {
+  const [params, setParams] = useSearchParams();
+  const tab = params.get('tab') === 'claims' ? 'claims' : 'orders';
+  return (
+    <div>
+      <div className="admin-head">
+        <div>
+          <h1>주문 관리</h1>
+          <p>{tab === 'orders' ? '기본 조회 기간은 최근 7일입니다.' : '교환 · 반품 신청을 승인 · 거절하고, 회수가 끝나면 완료 처리합니다.'}</p>
+        </div>
+      </div>
+      <div className="seg" role="tablist" style={{ marginBottom: 16 }}>
+        <button type="button" role="tab" aria-pressed={tab === 'orders'} onClick={() => setParams({})} data-testid="admin-orders-tab-orders">
+          주문
+        </button>
+        <button type="button" role="tab" aria-pressed={tab === 'claims'} onClick={() => setParams({ tab: 'claims' })} data-testid="admin-orders-tab-claims">
+          클레임 (교환 · 반품)
+        </button>
+      </div>
+      {tab === 'orders' ? <OrdersPanel /> : <ClaimsPanel />}
     </div>
   );
 }

@@ -5,6 +5,7 @@ import { useQuery } from '@tanstack/react-query';
 import { productApi } from '../../api';
 import { qk, useCategories } from '../../hooks/queries';
 import { ProductCard } from '../../components/ProductCard';
+import { RecentlyViewedSection } from '../../components/RecentlyViewed';
 import { ErrorState, SkeletonGrid } from '../../components/ui';
 import { CATEGORY_LABEL_EN } from '../../utils/categories';
 import { errorMessage } from '../../api/client';
@@ -92,6 +93,7 @@ export default function HomePage() {
   return (
     <>
       <HeroBanner />
+      <RecentlyViewedSection />
       <ProductSection title="BEST" sub="지금 가장 많이 팔리는 상품" sort="popular" testId="main-best-section" ranked />
       <section className="section container" data-testid="main-category-section">
         <div className="section__head">

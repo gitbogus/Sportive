@@ -24,6 +24,7 @@ import AdminMembersPage from './pages/admin/MembersPage';
 import AdminSalesPage from './pages/admin/SalesPage';
 import AdminBoardsPage from './pages/admin/BoardsPage';
 import AdminCouponsPage from './pages/admin/CouponsPage';
+import AdminAuditLogsPage from './pages/admin/AuditLogsPage';
 
 // 3-1 화면 메뉴 구조: 사용자 U-001~U-008 / 관리자 A-001~A-007
 export default function App() {
@@ -52,6 +53,7 @@ export default function App() {
         <Route path="members" element={<AdminMembersPage />} />
         <Route path="sales" element={<AdminSalesPage />} />
         <Route path="boards" element={<AdminBoardsPage />} />
+        <Route path="audit-logs" element={<AdminAuditLogsPage />} />
         <Route path="*" element={<NotFoundView />} />
       </Route>
     </Routes>

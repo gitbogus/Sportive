@@ -41,6 +41,16 @@ public class ProductService {
 		return queryDao.suggest(keyword, 8);
 	}
 
+	/** 최근 본 상품 (RCV-002): 요청한 순서대로, 판매 중인 상품만. 최대 20개 */
+	public List<ProductSummary> onSaleByIds(List<Long> ids) {
+		List<Long> wanted = ids == null ? List.of() : ids.stream().filter(java.util.Objects::nonNull).distinct().limit(MAX_BATCH).toList();
+		java.util.Map<Long, ProductSummary> found = new java.util.HashMap<>();
+		queryDao.summaries(wanted).stream().filter(p -> p.status() == Product.Status.ON_SALE).forEach(p -> found.put(p.productId(), p));
+		return wanted.stream().map(found::get).filter(java.util.Objects::nonNull).toList();
+	}
+
+	public static final int MAX_BATCH = 20;
+
 	public List<String> brands() {
 		return productRepository.findBrands();
 	}

@@ -52,6 +52,57 @@ public class OrderAutoService {
 		return status == OrderStatus.DELIVERED && deliveredAt != null && !deliveredAt.plus(CONFIRM_AFTER).isAfter(now);
 	}
 
+	/**
+	 * 배송 완료 후 지난 시간 (BR-027 · BR-030). 마지막 배송 완료(SHIPPING → DELIVERED)부터 세고,
+	 * 교환 · 반품 신청으로 DELIVERED 가 아니던 기간은 뺀다 — 신청이 거절되면 남은 기간부터 다시 센다.
+	 * 교환 후 다시 배송 완료되면 그때부터 새로 센다. 배송 완료된 적이 없으면 null.
+	 * history 는 발생 순서(id 오름차순)여야 한다.
+	 */
+	public static Duration deliveredElapsed(List<OrderStatusHistory> history, Instant now) {
+		int start = -1;
+		for (int i = 0; i < history.size(); i++) {
+			OrderStatusHistory h = history.get(i);
+			if (h.getFromStatus() == OrderStatus.SHIPPING && h.getToStatus() == OrderStatus.DELIVERED) {
+				start = i;
+			}
+		}
+		if (start < 0) {
+			return null;
+		}
+		Duration elapsed = Duration.ZERO;
+		Instant since = null;
+		for (int i = start; i < history.size(); i++) {
+			OrderStatusHistory h = history.get(i);
+			if (h.getToStatus() == OrderStatus.DELIVERED && since == null) {
+				since = h.getChangedAt();
+			} else if (h.getFromStatus() == OrderStatus.DELIVERED && since != null) {
+				elapsed = elapsed.plus(Duration.between(since, h.getChangedAt()));
+				since = null;
+			}
+		}
+		if (since != null && now.isAfter(since)) {
+			elapsed = elapsed.plus(Duration.between(since, now));
+		}
+		return elapsed;
+	}
+
+	/** 자동 구매 확정 대상인가: DELIVERED 상태로 (클레임 기간을 뺀) 7일이 지났다 */
+	public static boolean confirmDue(Order o, Instant now) {
+		Duration elapsed = deliveredElapsed(o.getHistory(), now);
+		return o.getStatus() == OrderStatus.DELIVERED && elapsed != null && elapsed.compareTo(CONFIRM_AFTER) >= 0;
+	}
+
+	/** 교환 · 반품을 신청할 수 있는 기간 안인가 (BR-030: 배송 완료 후 7일 이내, 확정 전) */
+	public static boolean claimWindowOpen(Order o, Instant now) {
+		Duration elapsed = deliveredElapsed(o.getHistory(), now);
+		return o.getStatus() == OrderStatus.DELIVERED && elapsed != null && elapsed.compareTo(CONFIRM_AFTER) < 0;
+	}
+
+	/** 교환 · 반품 신청 마감 시각 (지금 기준 남은 기간). 신청할 수 없으면 null */
+	public static Instant claimDeadline(Order o, Instant now) {
+		return claimWindowOpen(o, now) ? now.plus(CONFIRM_AFTER.minus(deliveredElapsed(o.getHistory(), now))) : null;
+	}
+
 	/** ORD-008: 처리한 주문 수 */
 	public int cancelUnpaid() {
 		Instant now = clock.instant();
@@ -83,13 +134,14 @@ public class OrderAutoService {
 				SELECT o.order_no FROM orders o
 				WHERE o.status = 'DELIVERED'
 				  AND (SELECT max(h.changed_at) FROM order_status_history h
-				       WHERE h.order_id = o.order_id AND h.to_status = 'DELIVERED') <= :cutoff
+				       WHERE h.order_id = o.order_id AND h.from_status = 'SHIPPING' AND h.to_status = 'DELIVERED') <= :cutoff
 				ORDER BY o.order_id
 				LIMIT :limit
 				""", Map.of("cutoff", Timestamp.from(now.minus(CONFIRM_AFTER)), "limit", BATCH_SIZE), String.class);
 		int done = 0;
 		for (String orderNo : orderNos) {
-			Boolean changed = tx.execute(s -> orderRepository.lockByOrderNo(orderNo).filter(o -> confirmDue(o.getStatus(), deliveredAt(o), now))
+			// 후보는 마지막 배송 완료 시각으로 고르고, 클레임 기간을 뺀 경과 시간은 잠근 뒤 다시 계산한다
+			Boolean changed = tx.execute(s -> orderRepository.lockByOrderNo(orderNo).filter(o -> confirmDue(o, now))
 					.map(o -> {
 						o.changeStatus(OrderStatus.CONFIRMED, SYSTEM, now);
 						pointService.earnForPurchase(o, SYSTEM); // 회원이 직접 확정할 때와 같은 1% 적립 (중복 적립 없음)
@@ -100,10 +152,5 @@ public class OrderAutoService {
 			}
 		}
 		return done;
-	}
-
-	private Instant deliveredAt(Order o) {
-		return o.getHistory().stream().filter(h -> h.getToStatus() == OrderStatus.DELIVERED).map(OrderStatusHistory::getChangedAt)
-				.max(Instant::compareTo).orElse(null);
 	}
 }

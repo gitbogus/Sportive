@@ -708,6 +708,12 @@ h3 {
   color: var(--white);
 }
 
+.status-badge--claim_requested,
+.status-badge--returning {
+  background: #fff4dc;
+  color: #8a5a00;
+}
+
 .status-badge--payment_failed,
 .status-badge--cancelled,
 .status-badge--refunded {
@@ -3514,5 +3520,136 @@ h3 {
     color: var(--gray-500);
     font-size: 12px;
     text-align: left;
+  }
+}
+
+/* ───── 최근 본 상품 (RCV-002) ───── */
+.recent-item {
+  position: relative;
+}
+
+.recent-item__remove {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  z-index: 2;
+  width: 28px;
+  height: 28px;
+  border-radius: 999px;
+  border: 0;
+  background: rgba(17, 17, 17, 0.72);
+  color: var(--white);
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.recent-item__remove:hover,
+.recent-item__remove:focus-visible {
+  background: var(--black);
+}
+
+/* ───── 교환 · 반품 (CLM) ───── */
+.claim-box {
+  margin-top: 32px;
+  padding: 20px 24px;
+  border: 1px solid var(--gray-200);
+  border-radius: 12px;
+}
+
+.claim-box h2 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 12px;
+  font-size: 18px;
+}
+
+.claim-box dl {
+  display: grid;
+  grid-template-columns: 120px 1fr;
+  gap: 8px 16px;
+  margin: 0;
+}
+
+.claim-box dt {
+  color: var(--gray-600);
+}
+
+.claim-box dd {
+  margin: 0;
+  word-break: break-all;
+}
+
+.claim-status {
+  display: inline-flex;
+  align-items: center;
+  height: 24px;
+  padding: 0 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  background: #fff4dc;
+  color: #8a5a00;
+}
+
+.claim-status--rejected {
+  background: #fdecec;
+  color: var(--error);
+}
+
+.claim-status--completed {
+  background: var(--black);
+  color: var(--white);
+}
+
+.choice-row {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+}
+
+.choice-row label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 14px;
+  border: 1px solid var(--gray-200);
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.choice-row label:has(input:checked) {
+  border-color: var(--black);
+  font-weight: 700;
+}
+
+/* ───── 작업 로그 (ADM-010) ───── */
+.audit-diff {
+  display: grid;
+  grid-template-columns: auto auto 1fr;
+  gap: 2px 8px;
+  margin: 0;
+  font-size: 13px;
+}
+
+.audit-diff dt {
+  color: var(--gray-600);
+}
+
+.audit-diff dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.audit-diff .before {
+  color: var(--gray-600);
+  text-decoration: line-through;
+}
+
+@media (max-width: 480px) {
+  .claim-box dl {
+    grid-template-columns: 1fr;
   }
 }

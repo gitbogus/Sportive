@@ -6,6 +6,8 @@ import com.sportive.admin.AdminDtos.DailySales;
 import com.sportive.admin.AdminDtos.InventoryHistoryDto;
 import com.sportive.admin.AdminDtos.MonthlySales;
 import com.sportive.admin.AdminDtos.Sales;
+import com.sportive.audit.AuditLogService;
+import com.sportive.audit.AuditLogService.TargetType;
 import com.sportive.common.ApiException;
 import com.sportive.common.PageResponse;
 import com.sportive.common.Rules;
@@ -58,13 +60,15 @@ public class AdminService {
 	private final com.sportive.restock.RestockService restockService;
 
 	private final com.sportive.security.RefreshTokenService refreshTokenService;
+	private final AuditLogService audit;
 
 	public AdminService(AdminQueryDao queryDao, ProductQueryDao productQueryDao, ProductRepository productRepository,
 			ProductOptionRepository optionRepository, InventoryHistoryRepository historyRepository, CategoryService categoryService,
 			OrderRepository orderRepository, OrderMapper orderMapper, MemberRepository memberRepository,
 			com.sportive.board.InquiryRepository inquiryRepository, com.sportive.restock.RestockService restockService,
-			com.sportive.security.RefreshTokenService refreshTokenService) {
+			com.sportive.security.RefreshTokenService refreshTokenService, AuditLogService audit) {
 		this.refreshTokenService = refreshTokenService;
+		this.audit = audit;
 		this.queryDao = queryDao;
 		this.productQueryDao = productQueryDao;
 		this.productRepository = productRepository;
@@ -153,15 +157,29 @@ public class AdminService {
 		p.getOptions().forEach(o -> historyRepository.save(
 				new InventoryHistory(o.getId(), o.getStock(), o.getStock(), InventoryHistory.Type.IN, null, "신규 등록", admin.loginId())));
 		productRepository.flush();
+		Map<String, Object> created = new LinkedHashMap<>();
+		created.put("productCode", code);
+		created.put("name", name);
+		created.put("brand", brand);
+		created.put("price", req.price());
+		created.put("status", req.status());
+		created.put("options", p.getOptions().stream().map(o -> o.displayName() + " · 재고 " + o.getStock()).toList());
+		audit.record(admin, "PRODUCT_CREATE", TargetType.PRODUCT, p.getId(), "상품 등록: " + name + " (" + code + ")", null, created);
 		return productQueryDao.findSummary(p.getId()).orElseThrow();
 	}
 
-	public void setProductStatus(Long productId, Product.Status status) {
+	public void setProductStatus(AuthMember admin, Long productId, Product.Status status) {
 		if (status == null) {
 			throw ApiException.validation("판매 상태를 선택해 주세요.", "status", "필수");
 		}
 		Product p = productRepository.findById(productId).orElseThrow(() -> ApiException.notFound("PRODUCT_NOT_FOUND", "상품을 찾을 수 없습니다."));
+		Product.Status before = p.getStatus();
+		if (before == status) {
+			return; // 바뀐 것이 없으면 기록하지 않는다
+		}
 		p.setStatus(status);
+		audit.record(admin, "PRODUCT_STATUS", TargetType.PRODUCT, p.getId(), "판매 상태 변경: " + p.getName(), Map.of("status", before),
+				Map.of("status", status));
 	}
 
 	// ── A-003 재고 ──
@@ -192,6 +210,8 @@ public class AdminService {
 		if (before == 0 && quantity > 0) {
 			restockService.onRestocked(optionId); // RST-002: 같은 트랜잭션에서 신청자 알림
 		}
+		audit.record(admin, "STOCK_ADJUST", TargetType.STOCK, optionId,
+				"재고 변경: " + o.getProduct().getName() + " (" + o.displayName() + ") — " + why, Map.of("stock", before), Map.of("stock", quantity));
 	}
 
 	@Transactional(readOnly = true)
@@ -225,7 +245,13 @@ public class AdminService {
 		if (m.getId().equals(admin.memberId())) {
 			throw ApiException.conflict("INVALID_MEMBER_STATUS", "본인 계정의 상태는 변경할 수 없습니다.");
 		}
+		Member.Status before = m.getStatus();
+		if (before == status) {
+			return;
+		}
 		m.setStatus(status);
+		audit.record(admin, "MEMBER_STATUS", TargetType.MEMBER, m.getId(), "회원 상태 변경: " + m.getLoginId(), Map.of("status", before),
+				Map.of("status", status));
 		if (status != Member.Status.ACTIVE) {
 			refreshTokenService.revokeAll(memberId); // 정지 · 탈퇴 처리된 회원은 토큰 갱신도 막는다
 		}

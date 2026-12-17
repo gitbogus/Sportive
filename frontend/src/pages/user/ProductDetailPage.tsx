@@ -12,6 +12,7 @@ import { WishButton } from '../../components/WishButton';
 import { EmptyState, ErrorState, NotFoundView, PageLoading, QuantityStepper, Stars } from '../../components/ui';
 import { errorMessage, isApiError } from '../../api/client';
 import { formatDate, won } from '../../utils/format';
+import { addRecentlyViewed } from '../../utils/recentlyViewed';
 import { FREE_SHIPPING_THRESHOLD, LOW_STOCK_THRESHOLD, MAX_CART_QTY } from '../../utils/rules';
 
 /** RST-001: 품절 옵션을 고르면 재입고 알림 신청 / 신청 취소 */
@@ -158,6 +159,12 @@ export default function ProductDetailPage() {
     setOptionError('');
     setView(0);
   }, [productId]);
+
+  // RCV-001: 상품을 불러오면 최근 본 상품에 기록한다 (판매 종료 상품은 표시할 때 빠진다)
+  const loadedId = product?.productId;
+  useEffect(() => {
+    if (loadedId) addRecentlyViewed(loadedId);
+  }, [loadedId]);
 
   useEffect(() => {
     if (colors.length === 1) setColor(colors[0]);

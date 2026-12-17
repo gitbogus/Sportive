@@ -122,6 +122,8 @@ export type OrderStatus =
   | 'PREPARING'
   | 'SHIPPING'
   | 'DELIVERED'
+  | 'CLAIM_REQUESTED'
+  | 'RETURNING'
   | 'CONFIRMED'
   | 'CANCELLED'
   | 'REFUNDED';
@@ -172,6 +174,89 @@ export interface Order {
   trackingNo?: string;
   history: OrderStatusHistory[];
   isTest: boolean;
+}
+
+// ── 교환 · 반품 (CLM-001 ~ CLM-004) ──
+export type ClaimType = 'EXCHANGE' | 'RETURN';
+export type ClaimReason = 'CHANGE_OF_MIND' | 'SIZE' | 'DEFECT' | 'WRONG_ITEM';
+export type ClaimStatus = 'REQUESTED' | 'APPROVED' | 'REJECTED' | 'COMPLETED';
+
+export interface ClaimItem {
+  orderItemId: number;
+  productName: string;
+  quantity: number;
+  oldOptionId: number;
+  oldOptionName: string;
+  newOptionId: number;
+  newOptionName: string;
+}
+
+export interface Claim {
+  claimId: number;
+  orderNo: string;
+  memberLoginId: string;
+  orderStatus: OrderStatus;
+  orderTotalAmount: number;
+  type: ClaimType;
+  reason: ClaimReason;
+  content: string;
+  status: ClaimStatus;
+  rejectReason?: string;
+  /** 반품 배송비 (단순 변심 · 사이즈 반품만 3,000원) */
+  returnFee: number;
+  /** 반품 완료 시 환불 금액 = 결제 금액 - 반품 배송비 */
+  refundAmount?: number;
+  requestedBy: string;
+  requestedAt: string;
+  processedBy?: string;
+  processedAt?: string;
+  /** 교환 품목 (반품이면 빈 배열) */
+  items: ClaimItem[];
+}
+
+export interface ClaimItemChoice {
+  orderItemId: number;
+  productId: number;
+  productName: string;
+  optionId: number;
+  optionName: string;
+  unitPrice: number;
+  quantity: number;
+  options: { optionId: number; name: string; stock: number }[];
+}
+
+/** GET /orders/{orderNo}/claim */
+export interface ClaimView {
+  claim?: Claim;
+  canRequest: boolean;
+  /** 신청 마감 시각 (신청할 수 없으면 없음) */
+  deadline?: string;
+  /** 단순 변심 · 사이즈 사유로 반품할 때 차감할 배송비 */
+  returnFee: number;
+  items: ClaimItemChoice[];
+}
+
+export interface ClaimInput {
+  type: ClaimType;
+  reason: ClaimReason;
+  content: string;
+  items?: { orderItemId: number; newOptionId: number }[];
+}
+
+// ── 관리자 작업 로그 (ADM-009 · ADM-010) ──
+export type AuditTargetType = 'PRODUCT' | 'STOCK' | 'ORDER' | 'CLAIM' | 'MEMBER' | 'COUPON' | 'POINT';
+
+export interface AuditLog {
+  logId: number;
+  adminId: number;
+  adminLoginId: string;
+  action: string;
+  targetType: AuditTargetType;
+  targetId: string;
+  summary: string;
+  before?: Record<string, unknown> | null;
+  after?: Record<string, unknown> | null;
+  createdAt: string;
 }
 
 export type PaymentStatus = 'SUCCESS' | 'FAILED' | 'CANCELLED';
@@ -359,7 +444,7 @@ export interface RestockRequest {
 /** 알림함 (RST-003) */
 export interface AppNotification {
   notificationId: number;
-  type: 'RESTOCK';
+  type: 'RESTOCK' | 'CLAIM';
   title: string;
   message: string;
   linkUrl: string | null;

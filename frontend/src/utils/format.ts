@@ -1,4 +1,4 @@
-import type { CouponUnusableReason, DiscountType, MemberCouponStatus, OrderStatus } from '../types';
+import type { AuditTargetType, ClaimReason, ClaimStatus, ClaimType, CouponUnusableReason, DiscountType, MemberCouponStatus, OrderStatus } from '../types';
 
 export const won = (n: number) => `${n.toLocaleString('ko-KR')}원`;
 
@@ -28,9 +28,52 @@ export const ORDER_STATUS_LABEL: Record<OrderStatus, string> = {
   PREPARING: '배송 준비',
   SHIPPING: '배송 중',
   DELIVERED: '배송 완료',
+  CLAIM_REQUESTED: '교환·반품 접수',
+  RETURNING: '회수 중',
   CONFIRMED: '구매 확정',
   CANCELLED: '주문 취소',
   REFUNDED: '환불 완료',
+};
+
+export const CLAIM_TYPE_LABEL: Record<ClaimType, string> = { EXCHANGE: '교환', RETURN: '반품' };
+export const CLAIM_REASON_LABEL: Record<ClaimReason, string> = {
+  CHANGE_OF_MIND: '단순 변심',
+  SIZE: '사이즈가 맞지 않음',
+  DEFECT: '상품 불량',
+  WRONG_ITEM: '오배송',
+};
+export const CLAIM_STATUS_LABEL: Record<ClaimStatus, string> = {
+  REQUESTED: '접수',
+  APPROVED: '승인 (회수 중)',
+  REJECTED: '거절',
+  COMPLETED: '완료',
+};
+/** 판매자 책임 사유(불량 · 오배송)는 반품 배송비가 없다 (BR-030) */
+export const isSellerFault = (r: ClaimReason) => r === 'DEFECT' || r === 'WRONG_ITEM';
+
+export const AUDIT_TARGET_LABEL: Record<AuditTargetType, string> = {
+  PRODUCT: '상품',
+  STOCK: '재고',
+  ORDER: '주문',
+  CLAIM: '교환·반품',
+  MEMBER: '회원',
+  COUPON: '쿠폰',
+  POINT: '적립금',
+};
+export const AUDIT_ACTION_LABEL: Record<string, string> = {
+  PRODUCT_CREATE: '상품 등록',
+  PRODUCT_STATUS: '판매 상태 변경',
+  STOCK_ADJUST: '재고 변경',
+  ORDER_STATUS: '주문 상태 변경',
+  MEMBER_STATUS: '회원 상태 변경',
+  COUPON_CREATE: '쿠폰 생성',
+  COUPON_UPDATE: '쿠폰 변경',
+  COUPON_ISSUE: '쿠폰 지급',
+  POINT_GRANT: '적립금 지급',
+  POINT_REVOKE: '적립금 회수',
+  CLAIM_APPROVE: '교환·반품 승인',
+  CLAIM_REJECT: '교환·반품 거절',
+  CLAIM_COMPLETE: '교환·반품 회수 완료',
 };
 
 export const maskPhone = (p: string) => p.replace(/^(\d{3})-(\d{2})\d{2}-(\d{2})\d{2}$/, '$1-$2**-$3**');

@@ -1,4 +1,4 @@
-// U-006 마이페이지 — 주문 상세 / 배송 조회 / 취소 / 구매 확정 / 리뷰 작성
+// U-006 마이페이지 — 주문 상세 / 배송 조회 / 취소 / 구매 확정 / 리뷰 작성 / 교환·반품 신청 (CLM-001)
 import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -7,6 +7,7 @@ import { qk } from '../../hooks/queries';
 import { useToast } from '../../hooks/useToast';
 import { ErrorState, ForbiddenView, NotFoundView, PageLoading, StatusBadge } from '../../components/ui';
 import { ReviewModal } from '../../components/ReviewModal';
+import { ClaimSection } from '../../components/ClaimSection';
 import { errorMessage, isApiError } from '../../api/client';
 import { formatDateTime, ORDER_STATUS_LABEL, won } from '../../utils/format';
 import { MEMBER_CANCELABLE } from '../../utils/orderRules';
@@ -237,6 +238,8 @@ export default function OrderDetailPage() {
           </div>
         </aside>
       </div>
+
+      <ClaimSection order={order} />
 
       {reviewTarget && (
         <ReviewModal

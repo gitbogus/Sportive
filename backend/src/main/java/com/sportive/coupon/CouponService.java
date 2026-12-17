@@ -1,5 +1,7 @@
 package com.sportive.coupon;
 
+import com.sportive.audit.AuditLogService;
+import com.sportive.audit.AuditLogService.TargetType;
 import com.sportive.common.ApiException;
 import com.sportive.common.PageResponse;
 import com.sportive.common.Rules;
@@ -45,14 +47,16 @@ public class CouponService {
 	private final MemberRepository memberRepository;
 	private final NamedParameterJdbcTemplate jdbc;
 	private final EntityManager em;
+	private final AuditLogService audit;
 
 	public CouponService(CouponRepository couponRepository, MemberCouponRepository memberCouponRepository, MemberRepository memberRepository,
-			NamedParameterJdbcTemplate jdbc, EntityManager em) {
+			NamedParameterJdbcTemplate jdbc, EntityManager em, AuditLogService audit) {
 		this.couponRepository = couponRepository;
 		this.memberCouponRepository = memberCouponRepository;
 		this.memberRepository = memberRepository;
 		this.jdbc = jdbc;
 		this.em = em;
+		this.audit = audit;
 	}
 
 	// ───────────────────────── 관리자 ─────────────────────────
@@ -102,22 +106,37 @@ public class CouponService {
 		}
 		Coupon c = new Coupon(name, issueType == Coupon.IssueType.CODE ? code : null, type, value, fixed ? null : req.maxDiscount(), minOrder,
 				req.validFrom(), req.validTo(), req.validDays(), issueType, req.totalQuantity(), admin.loginId());
-		return CouponDto.from(couponRepository.save(c), 0, 0);
+		CouponDto created = CouponDto.from(couponRepository.save(c), 0, 0);
+		audit.record(admin, "COUPON_CREATE", TargetType.COUPON, created.couponId(), "쿠폰 생성: " + name, null, created);
+		return created;
 	}
 
 	/** 이름·상태 변경 (CPN-009 중지) */
-	public CouponDto update(Long couponId, UpdateCouponRequest req) {
+	public CouponDto update(AuthMember admin, Long couponId, UpdateCouponRequest req) {
 		Coupon c = couponRepository.findById(couponId).orElseThrow(CouponService::couponNotFound);
+		Map<String, Object> before = new java.util.LinkedHashMap<>();
+		Map<String, Object> after = new java.util.LinkedHashMap<>();
 		if (req.name() == null && req.status() == null) {
 			throw ApiException.validation("변경할 항목(name, status)이 없습니다.");
 		}
 		if (req.name() != null) {
 			String name = req.name().trim();
 			Rules.errors().require(!name.isEmpty() && name.length() <= 50, "name", "쿠폰 이름은 1~50자입니다.").throwIfAny();
+			if (!name.equals(c.getName())) {
+				before.put("name", c.getName());
+				after.put("name", name);
+			}
 			c.setName(name);
 		}
 		if (req.status() != null) {
+			if (req.status() != c.getStatus()) {
+				before.put("status", c.getStatus());
+				after.put("status", req.status());
+			}
 			c.setStatus(req.status());
+		}
+		if (!after.isEmpty()) {
+			audit.record(admin, "COUPON_UPDATE", TargetType.COUPON, c.getId(), "쿠폰 변경: " + c.getName(), before, after);
 		}
 		return withStats(List.of(c)).get(0);
 	}
@@ -156,7 +175,7 @@ public class CouponService {
 	}
 
 	/** CPN-002: 특정 회원 또는 전체 회원(정상 상태 일반 회원)에게 지급. 이미 받은 회원은 건너뛴다. */
-	public IssueResult issue(Long couponId, IssueRequest req) {
+	public IssueResult issue(AuthMember admin, Long couponId, IssueRequest req) {
 		boolean all = Boolean.TRUE.equals(req.all());
 		Set<Long> ids = req.memberIds() == null ? Set.of() : new LinkedHashSet<>(req.memberIds().stream().filter(Objects::nonNull).toList());
 		if (all == !ids.isEmpty()) {
@@ -182,7 +201,18 @@ public class CouponService {
 		int requested = all ? count("SELECT COUNT(*) " + target, params) : ids.size();
 		int inserted = jdbc.update("INSERT INTO member_coupon (member_id, coupon_id, expires_at, issued_at) SELECT m.member_id, :couponId, :expiresAt, :now "
 				+ target + " ON CONFLICT (member_id, coupon_id) DO NOTHING", params);
-		c.setIssuedCount(c.getIssuedCount() + inserted);
+		int beforeCount = c.getIssuedCount();
+		c.setIssuedCount(beforeCount + inserted);
+		Map<String, Object> issuedTo = new java.util.LinkedHashMap<>();
+		issuedTo.put("all", all);
+		if (!all) {
+			issuedTo.put("memberIds", ids);
+		}
+		issuedTo.put("issued", inserted);
+		issuedTo.put("skipped", requested - inserted);
+		audit.record(admin, "COUPON_ISSUE", TargetType.COUPON, c.getId(),
+				"쿠폰 지급: " + c.getName() + " — " + (all ? "전체 회원 " : "") + inserted + "명", Map.of("issuedCount", beforeCount),
+				Map.of("issuedCount", c.getIssuedCount(), "target", issuedTo));
 		return new IssueResult(inserted, requested - inserted);
 	}
 

@@ -8,7 +8,7 @@ import java.util.Map;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-/** TST-002: 빈 PostgreSQL 에 Flyway 마이그레이션 V1~V7 이 모두 적용되고 JPA 매핑 검증(ddl-auto=validate)을 통과한다 */
+/** TST-002: 빈 PostgreSQL 에 Flyway 마이그레이션 V1~V8 이 모두 적용되고 JPA 매핑 검증(ddl-auto=validate)을 통과한다 */
 class MigrationIT extends IntegrationTestSupport {
 
 	@Test
@@ -16,7 +16,7 @@ class MigrationIT extends IntegrationTestSupport {
 	void allApplied() {
 		List<Map<String, Object>> rows = data.jdbc().queryForList(
 				"SELECT version, success FROM flyway_schema_history WHERE version IS NOT NULL ORDER BY installed_rank", Map.of());
-		assertThat(rows).extracting(r -> r.get("version")).containsExactly("1", "2", "3", "4", "5", "6", "7");
+		assertThat(rows).extracting(r -> r.get("version")).containsExactly("1", "2", "3", "4", "5", "6", "7", "8");
 		assertThat(rows).allSatisfy(r -> assertThat(r.get("success")).isEqualTo(true));
 	}
 

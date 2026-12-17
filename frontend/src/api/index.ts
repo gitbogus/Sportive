@@ -1,6 +1,12 @@
 // 화면에서 사용하는 API 함수 — Spring Boot 백엔드(/api/v1, 기획서 5-3 핵심 엔드포인트)를 호출한다.
 import type {
   Address,
+  AuditLog,
+  AuditTargetType,
+  Claim,
+  ClaimInput,
+  ClaimStatus,
+  ClaimView,
   CartItem,
   Category,
   Coupon,
@@ -86,6 +92,8 @@ export const productApi = {
   detail: (id: number) => data(http.get<ProductDetail>(`/products/${id}`)),
   reviews: (id: number, sort: 'latest' | 'rating') => data(http.get<ProductReviews>(`/products/${id}/reviews`, { params: { sort } })),
   suggest: (q: string) => data(http.get<Suggestion[]>('/products/suggest', { params: { q } })),
+  /** RCV-002 최근 본 상품: 보낸 순서대로, 판매 중인 상품만 */
+  batch: (ids: number[]) => data(http.get<ProductSummary[]>('/products/batch', { params: { ids: ids.join(',') } })),
 };
 
 // ── 찜 ──
@@ -167,6 +175,8 @@ export const orderApi = {
   detail: (orderNo: string) => data(http.get<OrderDetailResponse>(`/orders/${orderNo}`)),
   cancel: (orderNo: string) => data(http.post<Order>(`/orders/${orderNo}/cancel`)),
   confirm: (orderNo: string) => data(http.post<Order>(`/orders/${orderNo}/confirm`)),
+  claim: (orderNo: string) => data(http.get<ClaimView>(`/orders/${orderNo}/claim`)),
+  requestClaim: (orderNo: string, input: ClaimInput) => data(http.post<Claim>(`/orders/${orderNo}/claims`, input)),
   // 3333 카드는 서버가 5초 지연하므로 타임아웃을 넉넉히 둔다
   pay: (orderNo: string, cardNumber: string, idempotencyKey: string) =>
     data(http.post<Payment>('/payments', { orderNo, cardNumber }, { headers: { 'Idempotency-Key': idempotencyKey }, timeout: 15_000 })),
@@ -329,4 +339,9 @@ export const adminApi = {
   updateCoupon: (id: number, input: { name?: string; status?: CouponStatus }) => data(http.patch<Coupon>(`/admin/coupons/${id}`, input)),
   issueCoupon: (id: number, target: { memberIds: number[] } | { all: true }) =>
     data(http.post<{ issued: number; skipped: number }>(`/admin/coupons/${id}/issue`, target)),
+  claims: (q: { status?: ClaimStatus; page?: number }) => data(http.get<Page<Claim>>('/admin/claims', { params: q })),
+  processClaim: (id: number, action: 'APPROVE' | 'REJECT' | 'COMPLETE', rejectReason?: string) =>
+    data(http.patch<Claim>(`/admin/claims/${id}`, { action, rejectReason })),
+  auditLogs: (q: { from?: string; to?: string; admin?: string; targetType?: AuditTargetType; targetId?: string; page?: number }) =>
+    data(http.get<Page<AuditLog>>('/admin/audit-logs', { params: q })),
 };

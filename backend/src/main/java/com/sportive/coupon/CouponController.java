@@ -62,12 +62,12 @@ public class CouponController {
 	}
 
 	@PatchMapping("/admin/coupons/{couponId}")
-	public CouponDto update(@PathVariable Long couponId, @RequestBody UpdateCouponRequest req) {
-		return couponService.update(couponId, req);
+	public CouponDto update(@AuthenticationPrincipal AuthMember admin, @PathVariable Long couponId, @RequestBody UpdateCouponRequest req) {
+		return couponService.update(admin, couponId, req);
 	}
 
 	@PostMapping("/admin/coupons/{couponId}/issue")
-	public IssueResult issue(@PathVariable Long couponId, @RequestBody IssueRequest req) {
-		return couponService.issue(couponId, req);
+	public IssueResult issue(@AuthenticationPrincipal AuthMember admin, @PathVariable Long couponId, @RequestBody IssueRequest req) {
+		return couponService.issue(admin, couponId, req);
 	}
 }

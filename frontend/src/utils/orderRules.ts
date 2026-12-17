@@ -11,7 +11,7 @@ export const ADMIN_TRANSITIONS: Partial<Record<OrderStatus, OrderStatus[]>> = {
 export const MEMBER_CANCELABLE: OrderStatus[] = ['ORDERED', 'PAYMENT_FAILED', 'PAID', 'PREPARING'];
 
 /** 결제가 성공한 적이 있는(매출 집계 대상) 상태 */
-export const PAID_STATUSES: OrderStatus[] = ['PAID', 'PREPARING', 'SHIPPING', 'DELIVERED', 'CONFIRMED', 'REFUNDED'];
+export const PAID_STATUSES: OrderStatus[] = ['PAID', 'PREPARING', 'SHIPPING', 'DELIVERED', 'CLAIM_REQUESTED', 'RETURNING', 'CONFIRMED', 'REFUNDED'];
 
 /** 진행 중 주문 — 회원 탈퇴 불가 조건 (MEM-007) */
-export const ACTIVE_STATUSES: OrderStatus[] = ['ORDERED', 'PAID', 'PREPARING', 'SHIPPING'];
+export const ACTIVE_STATUSES: OrderStatus[] = ['ORDERED', 'PAID', 'PREPARING', 'SHIPPING', 'CLAIM_REQUESTED', 'RETURNING'];

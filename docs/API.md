@@ -239,6 +239,10 @@ Spring Boot 백엔드(`backend/`)의 REST API. 코드 기준으로 작성했고,
 
 `mainColor`·`artIndex` 는 프론트엔드가 상품 이미지(SVG)를 그릴 때 쓴다.
 
+### GET /products/batch
+
+최근 본 상품(RCV-001) 표시용. `ids=12,5,9` (최대 20개). 요청 순서대로, 중복은 한 번만, **판매 중인 상품만** 돌려준다 (없는 · 판매 종료 상품은 빠짐). 응답은 상품 목록과 같은 요약 배열.
+
 ### GET /products/{productId}
 
 `ProductSummary` 필드에 `description`, `options` 가 붙는다. 판매 종료 상품도 조회된다. 없으면 404 `PRODUCT_NOT_FOUND`.
@@ -419,6 +423,51 @@ Spring Boot 백엔드(`backend/`)의 REST API. 코드 기준으로 작성했고,
 ### POST /orders/{orderNo}/confirm
 
 `DELIVERED` 주문만 `CONFIRMED` 로 바꾼다. 아니면 409 `INVALID_ORDER_STATUS`. 구매 확정된 상품에만 리뷰를 쓸 수 있다.
+
+### GET /orders/{orderNo}/claim
+
+주문 상세 화면의 교환 · 반품 영역. 본인 주문만 (관리자는 모든 주문).
+
+```json
+{ "claim": null, "canRequest": true, "deadline": "2026-12-24T10:55:00Z", "returnFee": 3000,
+  "items": [ { "orderItemId": 81, "productId": 3, "productName": "볼트 농구화", "optionId": 12, "optionName": "블랙 / 260",
+               "unitPrice": 118000, "quantity": 1,
+               "options": [ { "optionId": 13, "name": "블랙 / 270", "stock": 4 } ] } ] }
+```
+
+- `canRequest`: `DELIVERED` 이고 배송 완료 후 7일이 지나지 않았고 신청 내역이 없을 때 `true`. `deadline` 은 신청 마감 시각.
+- `options`: 교환할 수 있는 옵션 — 같은 상품 · 같은 가격 · 재고 있음 (지금 옵션 포함).
+- 신청했으면 `claim` 에 `ClaimDto` (아래).
+
+### POST /orders/{orderNo}/claims
+
+```json
+{ "type": "EXCHANGE", "reason": "SIZE", "content": "한 치수 크게 바꿔 주세요",
+  "items": [ { "orderItemId": 81, "newOptionId": 13 } ] }
+```
+
+| 필드 | 규칙 |
+|---|---|
+| `type` | `RETURN` 반품 · `EXCHANGE` 교환 |
+| `reason` | `CHANGE_OF_MIND` 단순 변심 · `SIZE` 사이즈 · `DEFECT` 불량 · `WRONG_ITEM` 오배송 |
+| `content` | 1~500자 |
+| `items` | 교환만. 바꿀 품목을 적는다. 적지 않은 품목이나 `newOptionId` 가 빈 품목은 같은 옵션으로 재발송 |
+
+→ 201 `ClaimDto`, 주문은 `CLAIM_REQUESTED` (자동 구매 확정이 멈춤). 본인 주문만 신청할 수 있다 (관리자도 남의 주문은 403 `FORBIDDEN`).
+배송 완료가 아니거나, 7일이 지났거나, 이미 신청한 주문(거절 포함, 주문당 1번)은 409 `CLAIM_NOT_ALLOWED`. 교환 옵션이 조건에 맞지 않으면 400 `VALIDATION_ERROR`.
+
+**반품 배송비 (BR-030)**: 반품 + 단순 변심 · 사이즈 사유만 3,000원 (주문 금액 한도). 불량 · 오배송과 교환은 0원. 환불액 = 결제 금액 − 반품 배송비.
+
+`ClaimDto`:
+
+```json
+{ "claimId": 7, "orderNo": "ORD-20261217-000409", "memberLoginId": "user1", "orderStatus": "CLAIM_REQUESTED", "orderTotalAmount": 118000,
+  "type": "RETURN", "reason": "SIZE", "content": "...", "status": "REQUESTED", "returnFee": 3000,
+  "requestedBy": "user1", "requestedAt": "2026-12-17T10:55:00Z", "items": [] }
+```
+
+처리 뒤에는 `processedBy` · `processedAt`, 거절이면 `rejectReason`, 반품 완료면 `refundAmount` 가 붙는다.
+교환 `items` 항목: `orderItemId`, `productName`, `quantity`, `oldOptionId` · `oldOptionName`, `newOptionId` · `newOptionName`.
 
 ### POST /payments
 
@@ -644,6 +693,42 @@ Idempotency-Key: 6f1c2a3e-8b4d-4c2a-9e51-0d7f3b2a1c90
 | `SHIPPING` | `DELIVERED` |
 
 이 표 밖의 변경은 409 `INVALID_ORDER_STATUS`. `REFUNDED` 는 고객 취소와 같이 재고를 복원하고 결제를 취소한다.
+`CLAIM_REQUESTED` · `RETURNING` 주문은 여기서 바꿀 수 없고 클레임 처리(`PATCH /admin/claims/{claimId}`)로만 바뀐다.
+
+### GET /admin/claims · PATCH /admin/claims/{claimId}
+
+목록은 `status` (`REQUESTED` · `APPROVED` · `REJECTED` · `COMPLETED`)로 거르고 `content` 는 `ClaimDto` (신청 최신순).
+
+처리: `{ "action": "APPROVE" }` → 200 `ClaimDto`.
+
+| `action` | 신청 상태 | 결과 |
+|---|---|---|
+| `APPROVE` | `REQUESTED` → `APPROVED` | 주문 `RETURNING` (회수 중) |
+| `REJECT` | `REQUESTED` → `REJECTED` | `rejectReason` 1~200자 필수. 주문 `DELIVERED` 로 돌아가고 남은 구매 확정 기간이 이어진다 |
+| `COMPLETE` (반품) | `APPROVED` → `COMPLETED` | 주문 `REFUNDED` — 재고 복원, 결제 취소, `refundAmount` 기록 |
+| `COMPLETE` (교환) | `APPROVED` → `COMPLETED` | 옛 옵션 재고 복원 · 새 옵션 차감(재고 이력 "교환 회수 · 교환 발송"), 새 운송장, 주문 `PREPARING` → 다시 배송. 새 옵션 재고가 없으면 409 `OUT_OF_STOCK` |
+
+상태가 맞지 않으면 409 `INVALID_CLAIM_STATUS`, 없는 신청 404 `CLAIM_NOT_FOUND`. 처리할 때마다 회원 알림함에 `CLAIM` 알림이 간다.
+
+### GET /admin/audit-logs
+
+관리자 작업 로그 (ADM-009 · ADM-010, BR-032). 최신순.
+
+| 파라미터 | 설명 |
+|---|---|
+| `from`, `to` | `YYYY-MM-DD` (서울 기준). 기본 최근 30일, 최대 366일, 거꾸로면 400 `VALIDATION_ERROR` |
+| `admin` | 작업자 아이디 |
+| `targetType` | `PRODUCT` · `STOCK` · `ORDER` · `CLAIM` · `MEMBER` · `COUPON` · `POINT` |
+| `targetId` | 대상 ID (상품 번호, 옵션 번호, 주문번호 등) |
+
+```json
+{ "logId": 120, "adminLoginId": "admin", "action": "STOCK_ADJUST", "targetType": "STOCK", "targetId": "12",
+  "summary": "재고 변경: 볼트 농구화 (블랙 / 260) — 입고", "before": { "stock": 0 }, "after": { "stock": 5 },
+  "createdAt": "2026-12-17T10:55:00Z" }
+```
+
+`action`: `PRODUCT_CREATE` · `PRODUCT_STATUS` · `STOCK_ADJUST` · `ORDER_STATUS` · `CLAIM_APPROVE` · `CLAIM_REJECT` · `CLAIM_COMPLETE` · `MEMBER_STATUS` · `COUPON_CREATE` · `COUPON_UPDATE` · `COUPON_ISSUE` · `POINT_GRANT` · `POINT_REVOKE`.
+작업과 같은 트랜잭션에 기록하므로 실패한 작업은 남지 않고, 값이 그대로인 변경도 남기지 않는다. 로그는 DB 트리거로 수정 · 삭제가 막혀 있고 조회 API 만 있다.
 
 ### GET /admin/members
 
@@ -701,13 +786,15 @@ Idempotency-Key: 6f1c2a3e-8b4d-4c2a-9e51-0d7f3b2a1c90
 | 403 | `FORBIDDEN` | 권한 없음, 남의 주문·리뷰 |
 | 403 | `MEMBER_SUSPENDED` | 정지 회원 로그인 |
 | 404 | `NOT_FOUND` | 없는 API 경로 (토큰 없이 부르면 401 이 먼저 온다) |
-| 404 | `PRODUCT_NOT_FOUND` · `OPTION_NOT_FOUND` · `CART_ITEM_NOT_FOUND` · `ORDER_NOT_FOUND` · `ORDER_ITEM_NOT_FOUND` · `REVIEW_NOT_FOUND` · `INQUIRY_NOT_FOUND` · `NOTICE_NOT_FOUND` · `MEMBER_NOT_FOUND` | 해당 데이터 없음 |
+| 404 | `PRODUCT_NOT_FOUND` · `OPTION_NOT_FOUND` · `CART_ITEM_NOT_FOUND` · `ORDER_NOT_FOUND` · `ORDER_ITEM_NOT_FOUND` · `REVIEW_NOT_FOUND` · `INQUIRY_NOT_FOUND` · `NOTICE_NOT_FOUND` · `MEMBER_NOT_FOUND` · `CLAIM_NOT_FOUND` | 해당 데이터 없음 |
 | 405 | `METHOD_NOT_ALLOWED` | 지원하지 않는 메서드 |
 | 409 | `DUPLICATE_LOGIN_ID` · `DUPLICATE_EMAIL` · `DUPLICATE_PRODUCT_CODE` | 중복 |
 | 409 | `PRODUCT_NOT_ON_SALE` | 판매 종료 상품 |
 | 409 | `OUT_OF_STOCK` | 재고 부족 |
 | 409 | `CART_QUANTITY_LIMIT` · `CART_LIMIT_EXCEEDED` | 장바구니 한도 (옵션당 99개, 50품목) |
 | 409 | `INVALID_ORDER_STATUS` | 현재 주문 상태에서 할 수 없는 처리 |
+| 409 | `CLAIM_NOT_ALLOWED` | 교환 · 반품 신청 불가 (배송 완료 아님, 7일 지남, 이미 신청) |
+| 409 | `INVALID_CLAIM_STATUS` | 현재 신청 상태에서 할 수 없는 처리 |
 | 409 | `ALREADY_PAID` | 이미 결제된 주문 |
 | 409 | `IDEMPOTENCY_KEY_REUSED` | 결제 키를 다른 주문에 재사용 |
 | 409 | `REVIEW_NOT_ALLOWED` · `ALREADY_REVIEWED` | 구매 확정 전 / 이미 작성 |
@@ -731,7 +818,9 @@ Idempotency-Key: 6f1c2a3e-8b4d-4c2a-9e51-0d7f3b2a1c90
 | `PAID` | 결제 완료 | `PREPARING`(관리자), `REFUNDED`(고객·관리자) |
 | `PREPARING` | 배송 준비, 운송장 발급 | `SHIPPING`(관리자), `REFUNDED`(고객·관리자) |
 | `SHIPPING` | 배송 중 | `DELIVERED`(관리자) |
-| `DELIVERED` | 배송 완료 | `CONFIRMED`(고객 구매 확정) |
+| `DELIVERED` | 배송 완료 | `CONFIRMED`(고객 구매 확정 · 7일 뒤 자동), `CLAIM_REQUESTED`(교환 · 반품 신청, 7일 이내) |
+| `CLAIM_REQUESTED` | 교환 · 반품 접수 — 자동 확정 멈춤 | `RETURNING`(승인), `DELIVERED`(거절) |
+| `RETURNING` | 회수 중 | `REFUNDED`(반품 완료), `PREPARING`(교환 완료 → 재발송) |
 | `CONFIRMED` | 구매 확정 — 리뷰 작성 가능 | — |
 | `CANCELLED` | 결제 전 취소 | — |
 | `REFUNDED` | 환불 완료 — 재고 복원 | — |
@@ -747,6 +836,7 @@ Idempotency-Key: 6f1c2a3e-8b4d-4c2a-9e51-0d7f3b2a1c90
 | 문의 `type` | `ORDER` · `DELIVERY` · `PRODUCT` · `ETC` |
 | 문의 `status` | `WAITING` · `ANSWERED` |
 | 재고 이력 `type` | `IN` · `ORDER` · `CANCEL` · `ADJUST` |
+| 교환 · 반품 `type` · `reason` · `status` | `RETURN` · `EXCHANGE` / `CHANGE_OF_MIND` · `SIZE` · `DEFECT` · `WRONG_ITEM` / `REQUESTED` · `APPROVED` · `REJECTED` · `COMPLETED` |
 
 ## 테스트 계정 (시드 데이터)
 

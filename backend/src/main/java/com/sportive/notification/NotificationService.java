@@ -16,7 +16,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class NotificationService {
 
 	public enum Type {
-		RESTOCK
+		RESTOCK, CLAIM
 	}
 
 	public record NotificationDto(Long notificationId, Type type, String title, String message, String linkUrl, boolean read,

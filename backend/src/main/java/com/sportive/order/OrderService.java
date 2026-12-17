@@ -1,5 +1,7 @@
 package com.sportive.order;
 
+import com.sportive.audit.AuditLogService;
+import com.sportive.audit.AuditLogService.TargetType;
 import com.sportive.cart.CartDtos.CartLine;
 import com.sportive.common.ApiException;
 import com.sportive.common.Rules;
@@ -43,10 +45,12 @@ public class OrderService {
 	private final CouponService couponService;
 	private final PointService pointService;
 	private final EntityManager em;
+	private final AuditLogService audit;
 
 	public OrderService(OrderRepository orderRepository, PaymentRepository paymentRepository, ProductOptionRepository optionRepository,
 			MemberRepository memberRepository, StockService stockService, OrderMapper mapper, CouponService couponService, PointService pointService,
-			EntityManager em) {
+			EntityManager em, AuditLogService audit) {
+		this.audit = audit;
 		this.orderRepository = orderRepository;
 		this.paymentRepository = paymentRepository;
 		this.optionRepository = optionRepository;
@@ -204,8 +208,8 @@ public class OrderService {
 		return mapper.toDto(o);
 	}
 
-	/** 환불: 재고 복원 + 쿠폰 복구(CPN-008) + 적립금 복구(PNT-007) + 성공 결제를 취소 상태로 */
-	void refund(Order o, String by) {
+	/** 환불: 재고 복원 + 쿠폰 복구(CPN-008) + 적립금 복구(PNT-007) + 성공 결제를 취소 상태로. 반품 완료(CLM-003)도 같은 처리 */
+	public void refund(Order o, String by) {
 		stockService.restore(o, by);
 		couponService.restoreForRefund(o);
 		pointService.restoreForRefund(o, by);
@@ -224,6 +228,7 @@ public class OrderService {
 		if (!o.getStatus().adminCanChangeTo(to)) {
 			throw ApiException.conflict("INVALID_ORDER_STATUS", "허용되지 않는 주문 상태 변경입니다.");
 		}
+		OrderStatus before = o.getStatus();
 		if (to == OrderStatus.REFUNDED) {
 			refund(o, admin.loginId());
 		} else {
@@ -232,6 +237,8 @@ public class OrderService {
 			}
 			o.changeStatus(to, admin.loginId());
 		}
+		audit.record(admin, "ORDER_STATUS", TargetType.ORDER, o.getOrderNo(), "주문 상태 변경: " + o.getOrderNo(), java.util.Map.of("status", before),
+				java.util.Map.of("status", to));
 		return mapper.toDto(o);
 	}
 
